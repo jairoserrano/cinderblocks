@@ -1,12 +1,12 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-import 'package:iriblocks_core/iriblocks_core.dart';
+import 'package:cinderblocks_core/cinderblocks_core.dart';
 
 /// Lo dibujado de un personaje en una sola imagen: arriba la camiseta (envuelve el torso: centro = pecho, bordes = espalda),
-/// abajo la cara despierta, la cara con los ojos cerrados y un cuadro blanco para lo que solo lleva color.
+/// abajo la cara despierta, la cara con los ojos cerrados, el brillo del pelo y un cuadro blanco para lo que solo lleva color.
 class AvatarSheet {
-  static const width = 1024.0, height = 848.0;
+  static const width = 1024.0, height = 944.0;
   static const shirt = Rect.fromLTWH(0, 0, 1024, 320);
   static const _faceTop = 328.0, _faceSide = 500.0;
 
@@ -14,7 +14,12 @@ class AvatarSheet {
   static Offset shirtUv(double u, double v) => Offset(u, (v * (shirt.height - 2) + 1) / height);
   static Offset faceUv(double u, double v, {required bool closed}) =>
       Offset(((closed ? 512 : 0) + 4 + u * _faceSide) / width, (_faceTop + 8 + v * _faceSide) / height);
-  static const white = Offset(1020 / width, 844 / height);
+
+  /// El pelo se pinta de gris claro y su aro de brillo en blanco: el color lo pone la malla, dividido entre [hairBase].
+  static const _hairTop = 848.0, _hairSide = 80.0, _hairGrey = Color(0xFFCBCBCB);
+  static const hairBase = 0.597;
+  static Offset hairUv(double u, double v) => Offset((u.clamp(0, 1) * (width - 4) + 2) / width, (_hairTop + 4 + v * (_hairSide - 8)) / height);
+  static const white = Offset(1020 / width, 940 / height);
 
   /// Dibuja la hoja a [scale] de su tamaño.
   static Picture paint(AvatarLook look, double scale) {
@@ -29,12 +34,31 @@ class AvatarSheet {
       c.save();
       c.clipRect(area);
       c.translate(area.left + 4, area.top + 4);
-      c.scale(_faceSide / 512);
+      c.scale(_faceSide / 1000);
       _Face(c, _rgb(look.skinColor)).draw(look.face, closed);
       c.restore();
     }
-    c.drawRect(const Rect.fromLTWH(1016, 840, 8, 8), _fill(const Color(0xFFFFFFFF)));
+    _hair(c);
+    c.drawRect(const Rect.fromLTWH(1016, 936, 8, 8), _fill(const Color(0xFFFFFFFF)));
     return rec.endRecording();
+  }
+
+  /// Aro de luz en zigzag alrededor de la cabeza, más ancho por delante.
+  static void _hair(Canvas c) {
+    c.drawRect(const Rect.fromLTWH(0, _hairTop, width, _hairSide), _fill(_hairGrey));
+    const n = 64, mid = _hairTop + 27;
+    double zig(int i, int side) {
+      final front = 1 - (i / n - 0.5).abs() * 1.6, tooth = (i.isEven ? 1.0 : 0.25) * (0.7 + 0.3 * math.sin(i * 1.7));
+      return side * (0.8 + (side < 0 ? 4.0 : 6.5) * tooth) * front;
+    }
+
+    c.drawPath(
+      Path()..addPolygon([
+        for (var i = 0; i <= n; i++) Offset(i * width / n, mid + zig(i, -1)),
+        for (var i = n; i >= 0; i--) Offset(i * width / n, mid + zig(i + 1, 1)),
+      ], true),
+      _fill(const Color(0xFFFFFFFF)),
+    );
   }
 }
 
@@ -50,126 +74,131 @@ Paint _stroke(Color c, double w) => Paint()
 void _oval(Canvas c, double x, double y, double rx, double ry, Color color) =>
     c.drawOval(Rect.fromCenter(center: Offset(x, y), width: rx * 2, height: ry * 2), _fill(color));
 
+/// Ojo: color de arriba y de en medio del iris, y su forma. [lid] es lo que baja el párpado (0..1).
 class _Eye {
-  const _Eye({
-    this.iris = const Color(0xFF5B3420),
-    this.iris2 = const Color(0xFFC9803F),
-    this.ry = 56,
-    this.slit = false,
-    this.lid = 0,
-    this.small = false,
-    this.droop = false,
-  });
-  final Color iris, iris2;
-  final double ry, lid;
-  final bool slit, small, droop;
+  const _Eye(this.deep, this.bright, {this.ry = 146, this.slant = 0.06, this.lid = 0, this.iris = 1, this.slit = false});
+  final Color deep, bright;
+  final double ry, slant, lid, iris;
+  final bool slit;
+  Color get glow => Color.lerp(bright, const Color(0xFFF4FFF8), 0.62)!;
 }
 
-/// Cara en un cuadro de 512: ojos en x = 256 ± 128, y = 287, para que cuadren con las gafas.
+/// Cara de dibujo animado en un cuadro de 1000: ojos en x = 500 ± 208, y = 475, para que cuadren con las gafas.
 class _Face {
   _Face(this.c, this.skin) : dark = skin.computeLuminance() < 0.11 {
     c.drawPaint(_fill(skin));
   }
-  static const _ex = 128.0, _ey = 287.0, _my = 402.0;
-  static const _white = Color(0xFFFFFFFF), _mouth = Color(0xFF7D1F35), _tongue = Color(0xFFFF7D8F);
-  static const _green = _Eye(iris: Color(0xFF1D6B4A), iris2: Color(0xFF63D68C));
+  static const _ex = 208.0, _ey = 475.0, _my = 700.0;
+  static const _white = Color(0xFFFFFFFF), _mouth = Color(0xFF96283E), _tongue = Color(0xFFFF8C96);
+  static const _green = _Eye(Color(0xFF14533C), Color(0xFF35B57A));
   final Canvas c;
   final Color skin;
 
   /// Con piel oscura los trazos llevan un halo claro para que se distingan.
   final bool dark;
-  Color get ink => dark ? const Color(0xFF1C0E10) : const Color(0xFF33202B);
+  Color get ink => dark ? const Color(0xFF1C0E10) : const Color(0xFF3A1E28);
 
   void draw(String id, bool closed) {
     switch (id) {
       case 'happy':
-        _eyes(closed, const _Eye(iris: Color(0xFF1F5F8F), iris2: Color(0xFF5CC8FF)));
-        _brows(188, 5, 20);
-        _blush(0.6);
-        _openMouth(58, 66);
+        _eyes(closed, const _Eye(Color(0xFF17417F), Color(0xFF3E9BF0)));
+        _brows(-10);
+        _blush(1);
+        _openMouth(62, 74);
       case 'wink':
+        _blush(1);
         closed ? _closedEye(-1, false) : _openEye(-1, _green);
         _closedEye(1, true);
-        _brows(194, 4, 18);
-        _blush(0.55);
-        _smile(44, 32, 4, 6);
+        _brows(-6);
+        _smile(50, 34, 6);
         final tongue = Path()
-          ..moveTo(262, _my + 21)
-          ..cubicTo(262, _my + 56, 298, _my + 50, 292, _my + 11);
-        c.drawPath(tongue, _fill(const Color(0xFFFF6F86)));
+          ..moveTo(512, _my + 24)
+          ..cubicTo(512, _my + 66, 556, _my + 60, 550, _my + 16)
+          ..close();
+        c.drawPath(tongue, _fill(_tongue));
         _line(7, tongue);
       case 'cool':
-        _eyes(closed, const _Eye(iris: Color(0xFF4B2F8F), iris2: Color(0xFFA982FF), lid: 0.24));
-        _brows(206, 16, 2);
-        _blush(0.3);
-        _smile(46, 22, 10, 12);
-      case 'surprised':
-        _eyes(closed, const _Eye(small: true, ry: 60));
-        _brows(176, 2, 24);
-        _blush(0.45);
-        _oval(c, 256, _my + 8, 29, 36, dark ? const Color(0x8CFFE2C8) : ink);
-        _oval(c, 256, _my + 8, 25, 32, ink);
-        _oval(c, 256, _my + 10, 20, 26, _mouth);
-        _oval(c, 256, _my + 24, 14, 11, _tongue);
-      case 'sleepy':
-        _eyes(closed, const _Eye(lid: 0.42, droop: true, iris: Color(0xFF3B4A7A), iris2: Color(0xFF8EA6E8)));
-        _brows(190, -12, 20);
-        _blush(0.5);
-        _smile(22, 16);
-      case 'freckles':
-        _eyes(closed, _green);
-        _brows(194, 4, 18);
+        _eyes(closed, const _Eye(Color(0xFF3B2380), Color(0xFF8E63F0), slant: 0.16, ry: 118, lid: 0.10));
+        _brows(16, 14);
         _blush(0.4);
-        final color = dark ? const Color(0xFFE59A6A) : const Color(0xFFB5653A);
+        _smile(52, 24, 12, 12);
+      case 'surprised':
+        _eyes(closed, const _Eye(Color(0xFF5A2E16), Color(0xFFC77A35), ry: 152, iris: 0.66));
+        _brows(-10, -26);
+        _blush(0.7);
+        _oval(c, 500, _my + 8, 27, 36, ink);
+        _oval(c, 500, _my + 9, 19, 28, _mouth);
+        _oval(c, 500, _my + 24, 13, 12, _tongue);
+      case 'sleepy':
+        _eyes(closed, const _Eye(Color(0xFF2E3C70), Color(0xFF7E97E6), lid: 0.40, slant: -0.06));
+        _brows(-20);
+        _blush(0.9);
+        _smile(26, 16);
+      case 'freckles':
+        _blush(0.7);
+        final color = dark ? const Color(0xFFE59A6A) : const Color(0xFFC0714A);
         for (final e in const [-1, 1]) {
           for (final (x, y, r) in const [
-            (72.0, 352.0, 5.5),
-            (92.0, 366.0, 6.0),
-            (112.0, 352.0, 5.0),
-            (58.0, 370.0, 5.0),
-            (128.0, 368.0, 5.5),
-            (36.0, 356.0, 4.5),
+            (236.0, 628.0, 9.0),
+            (272.0, 646.0, 10.0),
+            (308.0, 626.0, 9.0),
+            (200.0, 650.0, 8.0),
+            (340.0, 650.0, 9.0),
+            (166.0, 628.0, 7.0),
           ]) {
-            _oval(c, 256 + e * (x + 40), y, r, r, color);
+            _oval(c, 500 + e * x, y, r, r, color);
           }
         }
-        _openMouth(46, 44);
+        _eyes(closed, _green);
+        _brows(-8);
+        _openMouth(50, 52);
       case 'cat':
-        _eyes(closed, const _Eye(iris: Color(0xFF5F8A12), iris2: Color(0xFFD6F05A), slit: true));
-        _brows(196, 10, 8);
-        _blush(0.45);
-        final nose = Path()
-          ..moveTo(238, 366)
-          ..quadraticBezierTo(256, 358, 274, 366)
-          ..quadraticBezierTo(268, 384, 256, 386)
-          ..quadraticBezierTo(244, 384, 238, 366);
-        c.drawPath(nose, _fill(const Color(0xFFFF7D9C)));
-        _line(
-          11,
+        _eyes(closed, const _Eye(Color(0xFF5B7A10), Color(0xFFB9DB3C), slit: true, slant: 0.12));
+        _brows(8);
+        _blush(0.8);
+        c.drawPath(
           Path()
-            ..moveTo(206, _my + 2)
-            ..quadraticBezierTo(230, _my + 34, 256, _my - 6)
-            ..quadraticBezierTo(282, _my + 34, 306, _my + 2),
+            ..moveTo(482, 616)
+            ..quadraticBezierTo(500, 608, 518, 616)
+            ..quadraticBezierTo(512, 636, 500, 638)
+            ..quadraticBezierTo(488, 636, 482, 616),
+          _fill(const Color(0xFFFF7D9C)),
+        );
+        _line(
+          9,
+          Path()
+            ..moveTo(440, _my - 12)
+            ..quadraticBezierTo(470, _my + 34, 500, _my - 18)
+            ..quadraticBezierTo(530, _my + 34, 560, _my - 12),
         );
         final whiskers = Path();
         for (final e in const [-1, 1]) {
           for (final k in const [-1, 0, 1]) {
             whiskers
-              ..moveTo(256.0 + e * 150, 386.0 + k * 14)
-              ..lineTo(256.0 + e * 226, 380.0 + k * 28);
+              ..moveTo(500.0 + e * 250, 668.0 + k * 20)
+              ..lineTo(500.0 + e * 390, 656.0 + k * 42);
           }
         }
-        _line(6, whiskers);
+        _line(7, whiskers);
       default:
-        _eyes(closed, const _Eye());
-        _brows(196, 4);
-        _blush(0.5);
-        _smile(46, 34);
+        _eyes(closed, const _Eye(Color(0xFF0F4F5C), Color(0xFF1FA9A5)));
+        _brows(-8);
+        _blush(0.9);
+        _smile(44, 26);
+    }
+    if (id != 'cat') {
+      c.drawPath(
+        Path()
+          ..moveTo(501, 594)
+          ..lineTo(509, 605)
+          ..lineTo(497, 609),
+        _stroke(Color.lerp(skin, const Color(0xFF9A3B30), 0.5)!, 6),
+      );
     }
   }
 
   void _line(double w, Path p) {
-    if (dark) c.drawPath(p, _stroke(const Color(0x52FFCEAA), w + 7));
+    if (dark) c.drawPath(p, _stroke(const Color(0x52FFCEAA), w + 9));
     c.drawPath(p, _stroke(ink, w));
   }
 
@@ -179,111 +208,166 @@ class _Face {
     }
   }
 
-  void _openEye(int side, _Eye o) {
-    const rx = 43.0;
-    final x = 256 + side * _ex, ry = o.ry, ix = x - side * 3, k = o.small ? 0.62 : 1.0;
-    c.save();
-    if (dark) _oval(c, x, _ey, rx + 9, ry + 9, const Color(0x80FFE2C8));
-    _oval(c, x, _ey, rx + 5, ry + 5, ink);
-    final ball = Rect.fromCenter(center: Offset(x, _ey), width: rx * 2, height: ry * 2);
-    c.clipPath(Path()..addOval(ball));
-    c.drawRect(ball, _fill(_white));
-    final iris = Rect.fromCenter(center: Offset(ix, _ey + 4), width: 68 * k, height: 92 * k);
-    c.drawOval(iris, Paint()..shader = Gradient.linear(const Offset(0, _ey - 45), const Offset(0, _ey + 50), [o.iris, o.iris2]));
-    _oval(c, ix, _ey + 2, o.slit ? 9 : 19 * k, o.slit ? 36 : 27 * k, const Color(0xFF170F1C));
-    _oval(c, ix + 12 * k, _ey - 18 * k, 12 * k, 14 * k, _white);
-    _oval(c, ix - 12 * k, _ey + 22 * k, 6 * k, 7 * k, const Color(0xD9FFFFFF));
-    c.restore();
-    if (o.lid > 0) {
-      // Párpado: piel sobre la parte alta y la línea de pestañas.
-      final y = _ey - ry + ry * 2 * o.lid, half = (rx + 2) * math.sqrt(1 - math.pow(1 - 2 * o.lid, 2));
-      c.drawRect(Rect.fromLTRB(x - 62, _ey - 80, x + 62, y), _fill(skin));
-      _line(
-        13,
-        Path()
-          ..moveTo(x - half, y + 2)
-          ..lineTo(x + half, y + 2)
-          ..moveTo(x + side * half, y + 2)
-          ..lineTo(x + side * (half + 16), y + (o.droop ? 14 : -8)),
-      );
-      return;
-    }
-    final lashes = Path();
-    for (final (a, l) in const [(-0.62, 20.0), (-0.25, 17.0)]) {
-      final px = x + side * math.cos(a) * (rx + 3), py = _ey + math.sin(a) * (ry + 3);
-      lashes
-        ..moveTo(px, py)
-        ..lineTo(px + side * l, py - l * 0.6);
-    }
-    _line(9, lashes);
+  /// Contorno del ojo: un óvalo algo cuadrado, más alto por fuera cuando [slant] es positivo.
+  static List<Offset> _rim(double rx, double ry, double slant, int side) => [for (var i = 0; i < 72; i++) _rimAt(rx, ry, slant, side, 2 * math.pi * i / 72)];
+  static Offset _rimAt(double rx, double ry, double slant, int side, double t) {
+    double soft(double v, double e) => math.pow(v.abs(), e) * v.sign;
+    final x = rx * soft(math.cos(t), 0.85), y = ry * soft(math.sin(t), 0.71);
+    return Offset(x, y - slant * x * side);
   }
+
+  void _openEye(int side, _Eye o) {
+    const rx = 98.0, lash = 25.0;
+    final ry = o.ry, rim = _rim(rx, ry, o.slant, side);
+    final shape = Path()..addPolygon(rim, true);
+    c
+      ..save()
+      ..translate(500 + side * _ex, _ey);
+    if (dark) c.drawPath(shape, _stroke(const Color(0x66FFE2C8), 30));
+    c
+      ..save()
+      ..clipPath(shape)
+      ..drawPaint(_fill(_white));
+    // El iris brilla de abajo arriba y los reflejos caen siempre del mismo lado.
+    final ix = -side * 6.0, iy = ry * 0.06, ax = rx * 0.82 * o.iris, ay = ry * 0.90 * o.iris;
+    _oval(c, ix, iy, ax, ay, o.deep);
+    final ball = Rect.fromCenter(center: Offset(ix, iy), width: ax * 1.84, height: ay * 1.88);
+    c.drawOval(ball, Paint()..shader = Gradient.linear(ball.topCenter, ball.bottomCenter, [o.deep, o.bright, o.glow], const [0, 0.5, 1]));
+    final pupil = Color.lerp(o.deep, const Color(0xFF0A0610), 0.6)!;
+    _oval(c, ix, iy - ay * 0.06, o.slit ? ax * 0.16 : ax * 0.42, o.slit ? ay * 0.66 : ay * 0.46, pupil);
+    _oval(c, ix, iy + ay * 0.60, ax * 0.52, ay * 0.20, o.glow);
+    // Sombra del párpado.
+    c.drawPath(Path()..addPolygon([for (final p in _rim(rx * 1.3, ry, o.slant, side)) p.translate(0, -ry * 1.62)], true), _fill(const Color(0x5A46326E)));
+    _oval(c, ix - ax * 0.34, iy - ay * 0.46, ax * 0.36, ay * 0.27, _white);
+    _oval(c, ix + ax * 0.42, iy + ay * 0.36, ax * 0.17, ay * 0.13, _white);
+    _oval(c, ix - ax * 0.30, iy + ay * 0.52, ax * 0.10, ay * 0.08, _white);
+    final r = ax * 0.24;
+    c.drawPath(
+      Path()..addPolygon([
+        for (var i = 0; i < 8; i++)
+          Offset(
+            ix + ax * 0.40 + (i.isEven ? r : r * 0.28) * math.sin(i * math.pi / 4),
+            iy - ay * 0.34 - (i.isEven ? r * 1.3 : r * 0.34) * math.cos(i * math.pi / 4),
+          ),
+      ], true),
+      _fill(_white),
+    );
+    // Párpado caído: piel sobre la parte alta, y las pestañas a su altura.
+    final drop = ry * 2 * o.lid;
+    if (drop > 0) {
+      c.drawPath(Path()..addPolygon([for (final p in rim) p.translate(0, drop - ry * 2)], true), _fill(skin));
+      c.drawRect(Rect.fromLTRB(-rx * 1.3, -ry * 1.5, rx * 1.3, -ry + drop * 0.62), _fill(skin));
+    }
+    c.restore();
+
+    final top = [
+      for (final p in rim)
+        if (p.dy + o.slant * p.dx * side <= ry * 0.02) p.translate(0, drop * (1 - 0.55 * (p.dx / rx).abs())),
+    ]..sort((a, b) => (a.dx * side).compareTo(b.dx * side));
+    final outer = [for (final p in top) p.translate(side * lash * 0.55 * _far(p, side, rx) * _far(p, side, rx), -lash * (0.35 + 0.75 * _far(p, side, rx)))];
+    final ends = top.last;
+    final lashes = Path()..addPolygon([...top, ...outer.reversed], true);
+    for (final (k, dx, dy) in const [(0, 48.0, 20.0), (1, 42.0, 46.0), (2, 30.0, 64.0)]) {
+      final a = ends.translate(-side * rx * 0.10 * k, -ry * 0.10 * k);
+      lashes.addPolygon([a.translate(0, -lash * 0.8), a.translate(side * dx, -dy), a.translate(0, lash * 0.35)], true);
+    }
+    c.drawPath(lashes, _fill(ink));
+    final under = [
+      for (final p in rim)
+        if (p.dy + o.slant * p.dx * side > ry * 0.55 && p.dx * side > -rx * 0.35) p,
+    ]..sort((a, b) => a.dx.compareTo(b.dx));
+    c.drawPath(Path()..addPolygon(under, false), _stroke(ink, 7));
+    final crease = top.sublist(top.length ~/ 4, top.length - top.length ~/ 8);
+    c
+      ..drawPath(
+        Path()..addPolygon([for (final p in crease) Offset(p.dx * 1.02, p.dy - lash * 1.9)], false),
+        _stroke(Color.lerp(skin, const Color(0xFF7A2A30), 0.55)!, 5),
+      )
+      ..restore();
+  }
+
+  /// 0 en el lado de la nariz, 1 en el de fuera.
+  static double _far(Offset p, int side, double rx) => (p.dx * side / rx + 1) / 2;
 
   void _closedEye(int side, bool cheerful) {
-    final x = 256 + side * _ex, y = _ey + (cheerful ? 14 : 4), k = cheerful ? -1 : 1;
-    _line(
-      14,
-      Path()
-        ..moveTo(x - 42, y)
-        ..quadraticBezierTo(x, y + 52 * k, x + 42, y),
-    );
+    final x = 500 + side * _ex, y = _ey + (cheerful ? 40 : 34), k = cheerful ? -1 : 1;
+    final arc = Path()
+      ..moveTo(x - 92, y)
+      ..quadraticBezierTo(x, y + 92 * k, x + 92, y);
+    _line(20, arc);
     if (cheerful) return;
     _line(
-      9,
+      12,
       Path()
-        ..moveTo(x + side * 38, y + 8)
-        ..lineTo(x + side * 55, y + 18),
+        ..moveTo(x + side * 84, y + 8)
+        ..lineTo(x + side * 122, y + 22)
+        ..moveTo(x + side * 58, y + 30)
+        ..lineTo(x + side * 86, y + 56),
     );
   }
 
-  void _brows(double y, double tilt, [double bend = 14]) {
+  /// [tilt] positivo baja el lado de la nariz (decidida); negativo lo sube (dulce).
+  void _brows(double tilt, [double lift = 0]) {
     for (final side in const [-1, 1]) {
-      final x = 256 + side * _ex;
-      _line(
-        13,
-        Path()
-          ..moveTo(x - side * 32, y + tilt)
-          ..quadraticBezierTo(x, y - bend, x + side * 34, y - tilt * 0.5),
-      );
+      final x = 500 + side * _ex, y = _ey - 205 + lift;
+      final brow = Path()
+        ..moveTo(x - side * 76, y + tilt)
+        ..quadraticBezierTo(x, y - 34, x + side * 76, y - tilt + 6)
+        ..quadraticBezierTo(x, y - 18, x - side * 76, y + tilt + 11)
+        ..close();
+      if (dark) c.drawPath(brow, _stroke(const Color(0x52FFCEAA), 9));
+      c
+        ..drawPath(brow, _fill(ink))
+        ..drawPath(brow, _stroke(ink, 4));
     }
   }
 
   void _blush(double a) {
-    const pink = Color(0xFFFF6078);
+    const pink = Color(0xFFFF7882);
     for (final side in const [-1, 1]) {
-      final at = Offset(256.0 + side * 190, 368);
-      c.drawCircle(
-        at,
-        42,
-        Paint()..shader = Gradient.radial(at, 42, [pink.withValues(alpha: a), pink.withValues(alpha: a * 0.6), pink.withValues(alpha: 0)], const [0, 0.6, 1]),
-      );
+      final x = 500.0 + side * 290;
+      c
+        ..save()
+        ..translate(x, 628)
+        ..scale(1, 0.48)
+        ..drawCircle(
+          Offset.zero,
+          78,
+          Paint()
+            ..shader = Gradient.radial(
+              Offset.zero,
+              78,
+              [pink.withValues(alpha: 0.62 * a), pink.withValues(alpha: 0.46 * a), pink.withValues(alpha: 0)],
+              const [0, 0.55, 1],
+            ),
+        )
+        ..restore();
+      for (final d in const [-26.0, 0.0, 26.0]) {
+        c.drawLine(Offset(x + d + 7, 615), Offset(x + d - 7, 641), _stroke(const Color(0xFFE25C68).withValues(alpha: 0.8 * a), 5));
+      }
     }
   }
 
   void _smile(double w, double d, [double dx = 0, double tilt = 0]) => _line(
-    12,
+    9,
     Path()
-      ..moveTo(256 - w + dx, _my - 6 + tilt)
-      ..quadraticBezierTo(256 + dx, _my - 6 + d * 1.6, 256 + w + dx, _my - 6 - tilt),
+      ..moveTo(500 - w + dx, _my - 10 + tilt)
+      ..quadraticBezierTo(500 + dx, _my - 10 + d * 1.7, 500 + w + dx, _my - 10 - tilt),
   );
 
   void _openMouth(double w, double h) {
     final p = Path()
-      ..moveTo(256 - w, _my - 18)
-      ..quadraticBezierTo(256, _my - 6, 256 + w, _my - 18)
-      ..cubicTo(256 + w, _my + h, 256 - w, _my + h, 256 - w, _my - 18)
+      ..moveTo(500 - w, _my - 26)
+      ..quadraticBezierTo(500, _my - 14, 500 + w, _my - 26)
+      ..cubicTo(500 + w * 0.9, _my + h, 500 - w * 0.9, _my + h, 500 - w, _my - 26)
       ..close();
-    _line(12, p);
-    c.save();
-    c.clipPath(p);
-    c.drawPath(p, _fill(_mouth));
-    _oval(c, 256, _my + h * 0.72, w * 0.72, h * 0.42, _tongue);
-    final teeth = Path()
-      ..moveTo(256 - w, _my - 24)
-      ..lineTo(256 + w, _my - 24)
-      ..lineTo(256 + w, _my - 8)
-      ..quadraticBezierTo(256, _my + 8, 256 - w, _my - 8);
-    c.drawPath(teeth, _fill(_white));
+    c
+      ..drawPath(p, _fill(_mouth))
+      ..save()
+      ..clipPath(p);
+    _oval(c, 500, _my + h * 0.66, w * 0.66, h * 0.42, _tongue);
     c.restore();
+    _line(9, p);
   }
 }
 
@@ -338,6 +422,8 @@ class _Shirt {
         _galaxy();
       case 'overall':
         _overall();
+      case 'sailor':
+        _sailor();
       default:
     }
   }
@@ -408,6 +494,45 @@ class _Shirt {
     c
       ..drawArc(Rect.fromCenter(center: const Offset(0, 4), width: 140, height: 32), -0.45, math.pi + 0.9, false, _stroke(const Color(0xFFFFE9B0), 9))
       ..restore();
+  }
+
+  /// Cuello marinero en pico, con lazo; por la espalda, el cuello cae recto.
+  void _sailor() {
+    const tip = 158.0, wide = 190.0;
+    final cloth = _fill(b), edge = _stroke(a, 5);
+    c.drawPath(
+      Path()..addPolygon(const [
+        Offset(_front - wide, -8),
+        Offset(_front - wide * 0.86, 40),
+        Offset(_front, tip),
+        Offset(_front + wide * 0.86, 40),
+        Offset(_front + wide, -8),
+      ], true),
+      cloth,
+    );
+    for (final x in const [0.0, _w]) {
+      c
+        ..drawRect(Rect.fromCenter(center: Offset(x, 40), width: 560, height: 124), cloth)
+        ..drawPath(Path()..addPolygon([Offset(x - 262, -8), Offset(x - 262, 86), Offset(x + 262, 86), Offset(x + 262, -8)], false), edge);
+    }
+    c
+      ..drawPath(Path()..addPolygon(const [Offset(_front - 92, -8), Offset(_front, tip - 44), Offset(_front + 92, -8)], true), _fill(a))
+      ..drawPath(Path()..addPolygon(const [Offset(_front - wide * 0.80, 26), Offset(_front, tip - 16), Offset(_front + wide * 0.80, 26)], false), edge);
+    // Lazo con sus dos puntas.
+    const red = Color(0xFFFF6B86), fold = Color(0xFFD94A68);
+    for (final s in const [-1.0, 1.0]) {
+      c
+        ..drawPath(Path()..addPolygon([const Offset(_front, tip), Offset(_front + s * 46, tip + 88), Offset(_front + s * 14, tip + 96)], true), _fill(fold))
+        ..drawPath(
+          Path()
+            ..moveTo(_front, tip)
+            ..cubicTo(_front + s * 30, tip - 44, _front + s * 82, tip - 40, _front + s * 74, tip)
+            ..cubicTo(_front + s * 76, tip + 40, _front + s * 30, tip + 34, _front, tip)
+            ..close(),
+          _fill(red),
+        );
+    }
+    _oval(c, _front, tip, 17, 19, fold);
   }
 
   void _overall() {

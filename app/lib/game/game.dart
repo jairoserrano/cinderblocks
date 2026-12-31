@@ -5,7 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_scene/scene.dart';
-import 'package:iriblocks_core/iriblocks_core.dart';
+import 'package:cinderblocks_core/cinderblocks_core.dart';
 
 import '../scene/avatar/avatar_models.dart';
 import '../scene/avatar/avatar_view.dart';
@@ -114,7 +114,7 @@ class Game implements GameActions {
       final models = await FurnitureModels.load();
       final avatars = await AvatarModels.load(materials);
       hud.progress.value = 0.7;
-      _hero = AvatarView(avatars, detail: quality.tier == QualityTier.low ? 0.5 : 1);
+      _hero = AvatarView(avatars, detail: quality.tier == QualityTier.low ? 0.75 : 1);
       await _hero.wear(hud.look.value);
       _shadows = quality.shadowResolution > 0 ? null : BlobShadows(materials, 1 + story.neighbors.length);
       final people = await PeopleView.load(story, avatars, materials, quality, _facing, _shadows, 1);

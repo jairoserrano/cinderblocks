@@ -1,5 +1,5 @@
-name: iriblocks_core
-description: Reglas, simulación y catálogos de Iriblocks. Dart puro, sin pantalla ni motor 3D.
+name: cinderblocks_core
+description: Reglas, simulación y catálogos de Cinderblocks. Dart puro, sin pantalla ni motor 3D.
 publish_to: none
 
 environment:

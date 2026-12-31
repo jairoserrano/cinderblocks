@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_scene/scene.dart';
-import 'package:iriblocks/scene/quality.dart';
-import 'package:iriblocks_core/iriblocks_core.dart';
+import 'package:cinderblocks/scene/quality.dart';
+import 'package:cinderblocks_core/cinderblocks_core.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();

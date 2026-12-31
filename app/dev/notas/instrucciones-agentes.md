@@ -1,4 +1,4 @@
-# Iriblocks nativo: instrucciones comunes
+# Cinderblocks nativo: instrucciones comunes
 
 Juego de bloques original (tipo Roblox/Minecraft) para una niña de 11 años. Ya existe completo en web (TypeScript + Three.js, en `C:/Users/jairo/Proyectos/iriblocks/src`): es la **especificación** de reglas, textos y aspecto. Lo pasamos a Flutter nativo con `flutter_scene`, un solo código para Android (teléfono y TV), iOS, Windows, macOS, Linux y web. El usuario pide: sin código repetido, muy rápido, y una arquitectura que se amplíe sin perder velocidad.
 

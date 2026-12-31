@@ -3,7 +3,7 @@
 # Uso: dev/instalar-teles.sh [--esperar] 192.168.88.32 192.168.88.3
 #   --esperar: hasta tres horas, a que el juego lleve 20 segundos sin verse en pantalla.
 ADB=${ADB:-$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe}
-APP=com.iriblocks.iriblocks
+APP=dev.jairoserrano.cinderblocks
 APK=$(dirname "$0")/../build/app/outputs/flutter-apk/app-profile.apk
 PAUSE=${PAUSE:-20}
 wait=0

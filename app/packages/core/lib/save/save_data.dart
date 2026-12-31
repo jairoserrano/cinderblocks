@@ -84,5 +84,6 @@ AvatarLook validLook(Object? json, math.Random random) {
     glasses: known(l.glasses, glasses, d.glasses),
     back: known(l.back, backs, d.back),
     pattern: known(l.pattern, patterns, d.pattern),
+    bottom: known(l.bottom, bottoms, d.bottom),
   );
 }

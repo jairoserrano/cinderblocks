@@ -2,61 +2,103 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter_scene/scene.dart';
-import 'package:iriblocks/scene/avatar/avatar_models.dart';
-import 'package:iriblocks/scene/avatar/avatar_view.dart';
-import 'package:iriblocks/scene/color.dart';
-import 'package:iriblocks/scene/materials.dart';
-import 'package:iriblocks/scene/quality.dart';
-import 'package:iriblocks_core/iriblocks_core.dart';
+import 'package:cinderblocks/scene/avatar/avatar_models.dart';
+import 'package:cinderblocks/scene/avatar/avatar_view.dart';
+import 'package:cinderblocks/scene/color.dart';
+import 'package:cinderblocks/scene/materials.dart';
+import 'package:cinderblocks/scene/quality.dart';
+import 'package:cinderblocks_core/cinderblocks_core.dart';
 
 import 'visor.dart';
 
-/// Dos filas con todos los trajes del catálogo; cada captura los pone a hacer algo distinto.
+/// Filas de personajes, una por tema (trajes y vecinos, peinados, faldas, sombreros, gafas y espalda, caras); cada captura mira una
+/// fila y la pone a hacer algo.
 void main() => runViewer(() async {
   final quality = Quality.of(QualityTier.values.byName(Platform.environment['CALIDAD'] ?? 'low'));
   final scene = Scene()
     ..skybox = Skybox(await loadFmatSky('assets/materials/sky.fmat'))
     ..toneMapping = ToneMappingMode.pbrNeutral;
   final materials = Materials(quality), models = await AvatarModels.load(materials);
-  scene.add(Node(mesh: Mesh(PlaneGeometry(width: 60, depth: 60), materials.matte(color: linear('#8ed27a')))));
-  final views = <AvatarView>[];
-  final looks = [for (final s in skins) s.look, for (final n in npcs) n.look];
-  for (final (i, look) in looks.indexed) {
-    final v = AvatarView(models, seed: i + 1);
-    final sw = Stopwatch()..start();
-    await v.wear(look);
-    if (i < 3) log('vestir ${sw.elapsedMilliseconds} ms');
-    v.place((i % 8 - 3.5) * 1.25, 0, -(i ~/ 8) * 2.0, i == 7 ? math.pi : 0);
-    scene.add(v.node);
-    views.add(v);
+  scene.add(Node(mesh: Mesh(PlaneGeometry(width: 90, depth: 260), materials.matte(color: linear('#8ed27a')))));
+  final marinera = skins.first.look, some = [for (final s in skins) s.look];
+  AvatarLook plain(int i) => marinera.copyWith(hairColor: hairColors[(i * 5 + 3) % hairColors.length], skinColor: skinColors[i % 7]);
+  final rows = <String, List<AvatarLook>>{
+    'trajes': some,
+    'vecinos': [for (final n in npcs) n.look],
+    'pelos': [for (final (i, h) in hairs.keys.skip(1).indexed) plain(i).copyWith(hair: h)],
+    'faldas': [for (final (i, b) in bottoms.keys.indexed) plain(i).copyWith(bottom: b, hair: 'hair_short', pattern: patterns.keys.elementAt(i + 1))],
+    'sombreros': [for (final (i, h) in hats.keys.skip(1).indexed) plain(i).copyWith(hat: h, hair: i.isEven ? 'hair_waist' : 'hair_highpony')],
+    'gafas': [
+      for (final g in glasses.keys.skip(1)) marinera.copyWith(glasses: g, hair: 'hair_long'),
+      for (final b in backs.keys.skip(1)) marinera.copyWith(back: b, hair: 'hair_ponytail'),
+    ],
+    'caras': [for (final (i, f) in faces.keys.indexed) plain(i).copyWith(face: f)],
+  };
+  final views = <String, List<AvatarView>>{};
+  for (final (r, MapEntry(:key, value: looks)) in rows.entries.indexed) {
+    views[key] = [];
+    for (final (i, look) in looks.indexed) {
+      final v = AvatarView(models, seed: i + 1);
+      final sw = Stopwatch()..start();
+      await v.wear(look);
+      if (r == 0 && i < 3) log('vestir ${sw.elapsedMilliseconds} ms');
+      v.place((i - (looks.length - 1) / 2) * 0.95, 0, -r * 24.0, 0);
+      scene.add(v.node);
+      views[key]!.add(v);
+    }
   }
   await materials.ready();
-  log('${views.length} personajes');
-  void all(void Function(AvatarView v, int i) f) {
-    for (final (i, v) in views.indexed) {
+  log('${views.values.expand((v) => v).length} personajes');
+  void each(String row, void Function(AvatarView v, int i) f) {
+    for (final (i, v) in views[row]!.indexed) {
       f(v, i);
     }
   }
 
+  void turn(String row, double yaw) {
+    final z = -rows.keys.toList().indexOf(row) * 24.0, n = views[row]!.length;
+    each(row, (v, i) => v.place((i - (n - 1) / 2) * 0.95, 0, z, yaw));
+  }
+
+  void motion(String row, double speed, {bool grounded = true, double vy = 0}) => each(row, (v, _) => v.animator.setMotion(speed, grounded: grounded, vy: vy));
+  // Cada fila a la distancia en que cabe entera.
+  Shot row(String name, String row, {double y = 0.95, double near = 1, double side = 0, void Function()? before}) {
+    final z = -rows.keys.toList().indexOf(row) * 24.0, far = (rows[row]!.length * 0.95 + 0.3) * 0.46 * near;
+    return Shot(name, (side * far, y + 0.35 * near, z + far), (0, y, z), before);
+  }
+
   return (
     scene,
-    (double dt) => all((v, _) => v.update(dt)),
+    (double dt) => views.values.expand((v) => v).forEach((v) => v.update(dt)),
     [
-      const Shot('quietos', (0, 2.2, 7), (0, 1.0, 0)),
-      const Shot('cara', (-3.75, 1.5, 2.2), (-3.75, 1.35, 0)),
-      Shot('corren', (6, 2.4, 6), (0, 1.0, 0), () => all((v, _) => v.animator.setMotion(8, grounded: true, vy: 0))),
-      Shot('espaldas', (0, 2.6, -11), (0, 1.0, -2), () => all((v, _) => v.animator.setMotion(4, grounded: false, vy: -6))),
-      Shot(
-        'gestos',
-        (0, 2.6, 7),
-        (0, 1.0, 0),
-        () => all(
-          (v, i) => v.animator
+      row('trajes', 'trajes'),
+      row('vecinos', 'vecinos'),
+      row('pelos', 'pelos'),
+      row('pelos-espalda', 'pelos', before: () => turn('pelos', math.pi - 0.35)),
+      row('faldas', 'faldas'),
+      row('faldas-corren', 'faldas', side: 0.8, before: () => motion('faldas', 8)),
+      row('faldas-saltan', 'faldas', side: 0.5, before: () => motion('faldas', 5, grounded: false, vy: 3)),
+      row(
+        'faldas-sentadas',
+        'faldas',
+        side: 0.5,
+        before: () => each(
+          'faldas',
+          (v, _) => v.animator
             ..setMotion(0, grounded: true, vy: 0)
-            ..playEmote(Emote.values[i % 4]),
+            ..setPosture(Posture.sit),
         ),
       ),
-      Shot('sentados', (0, 2.6, 7), (0, 0.8, 0), () => all((v, i) => v.animator.setPosture(i % 3 == 0 ? Posture.lie : Posture.sit))),
+      row('faldas-acostadas', 'faldas', y: 0.4, before: () => each('faldas', (v, _) => v.animator.setPosture(Posture.lie))),
+      row('sombreros', 'sombreros'),
+      row('sombreros-lado', 'sombreros', before: () => turn('sombreros', 2.2)),
+      row('gafas', 'gafas'),
+      row('gafas-espalda', 'gafas', before: () => turn('gafas', math.pi - 0.5)),
+      row('caras', 'caras', y: 1.42, near: 1),
+      row('caras-cerca', 'caras', y: 1.45, near: 0.34),
+      row('caras-lado', 'caras', y: 1.45, near: 0.5, before: () => turn('caras', 1.1)),
+      row('gestos', 'trajes', before: () => each('trajes', (v, i) => v.animator.playEmote(Emote.values[i % 4]))),
+      row('corren', 'trajes', side: 0.8, before: () => motion('trajes', 8)),
     ],
   );
 });

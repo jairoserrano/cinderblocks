@@ -1,4 +1,4 @@
-/// Núcleo de Iriblocks: todo lo que se puede simular y probar sin dibujar.
+/// Núcleo de Cinderblocks: todo lo que se puede simular y probar sin dibujar.
 library;
 
 export 'avatar/animator.dart';

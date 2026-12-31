@@ -1,8 +1,9 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show Offset;
 
 import 'package:flutter_scene/scene.dart';
-import 'package:iriblocks_core/iriblocks_core.dart';
+import 'package:cinderblocks_core/cinderblocks_core.dart';
 import 'package:vector_math/vector_math.dart';
 
 import '../color.dart';
@@ -19,9 +20,12 @@ class _Piece {
   final MeshData data;
   final String material;
   final Vector4 color;
+
+  /// Normales suavizadas para la luz, calculadas la primera vez que hacen falta.
+  Float32List? calm;
 }
 
-/// Accesorio: trozos fijos y, en los de la espalda, partes que se mueven colgadas de un punto.
+/// Accesorio: trozos fijos y partes que se mueven colgadas de un punto (alas, capa, melena).
 class Accessory {
   Accessory._(this._still, this.moving);
   final List<_Piece> _still;
@@ -31,20 +35,35 @@ class Accessory {
 class MovingPart {
   MovingPart._(this.name, this.at, this._pieces);
 
-  /// cloth (capa), L y R (alas) o flame (llama).
+  /// cloth (capa), L y R (alas), flame (llama) o mane (melena).
   final String name;
   final Vector3 at;
   final List<_Piece> _pieces;
 }
 
-/// Junta los trozos de una parte del cuerpo: lo opaco en una malla y los cristales en otra.
+/// Junta los trozos de una parte del cuerpo: lo opaco en una malla, con su contorno, y los cristales en otra.
 class PieceMerger {
+  PieceMerger({this.outline = true});
+
+  /// Contorno de dibujo: dobla los triángulos, así que los vecinos de los aparatos modestos no lo llevan.
+  final bool outline;
+  static const _line = 0.0042;
   final _solid = MeshMerger(), _glass = MeshMerger();
 
-  void _add(List<_Piece> pieces, Vector4? Function(String material) paint) {
+  void _add(List<_Piece> pieces, Vector4? Function(String material) paint, {Float32List? Function(_Piece)? normals}) {
     for (final p in pieces) {
       if (p.material == 'Face') continue;
-      (p.material == 'Glass' ? _glass : _solid).add(p.data, paint(p.material) ?? p.color, uv: p.material == 'Shirt' ? AvatarSheet.shirtUv : _white);
+      final color = paint(p.material) ?? p.color, glass = p.material == 'Glass';
+      final uv = switch (p.material) {
+        'Shirt' => AvatarSheet.shirtUv,
+        'Hair' => AvatarSheet.hairUv,
+        _ => _white,
+      };
+      (glass ? _glass : _solid).add(p.data, color, uv: uv, normals: normals?.call(p));
+      if (outline && !glass) {
+        final ink = Vector4(color.x * 0.16 + 0.018, color.y * 0.12 + 0.008, color.z * 0.16 + 0.020, 1);
+        _solid.add(p.data, ink, uv: _white, swell: _line);
+      }
     }
   }
 
@@ -58,13 +77,16 @@ class PieceMerger {
   void addMoving(MovingPart part, int rgb) => _add(part._pieces, tinted(rgb));
 
   static Vector4? Function(String) tinted(int rgb) {
-    final c = rgbLinear(rgb), dark = Vector4(c.x * 0.55, c.y * 0.55, c.z * 0.55, 1);
+    final c = rgbLinear(rgb), dark = _shade(c), hair = c.scaled(1 / AvatarSheet.hairBase)..w = 1;
     return (m) => switch (m) {
       'Tint' => c,
       'TintDark' => dark,
+      'Hair' => hair,
       _ => null,
     };
   }
+
+  static Vector4 _shade(Vector4 c) => Vector4(c.x * 0.55, c.y * 0.55, c.z * 0.55, 1);
 
   MeshGeometry? get solid => _solid.build();
   MeshGeometry? get glass => _glass.build();
@@ -76,7 +98,18 @@ class AvatarModels {
     : glass = _materials.matte(translucent: true),
       flame = _materials.matte(glow: 1);
 
-  static const _nodes = {Joint.torso: 'Torso', Joint.head: 'Head', Joint.armL: 'ArmL', Joint.armR: 'ArmR', Joint.legL: 'LegL', Joint.legR: 'LegR'};
+  /// De qué parte cuelga cada una; las que faltan, de la cadera.
+  static const parents = {
+    Joint.head: Joint.torso,
+    Joint.armL: Joint.torso,
+    Joint.armR: Joint.torso,
+    Joint.foreL: Joint.armL,
+    Joint.foreR: Joint.armR,
+    Joint.shinL: Joint.legL,
+    Joint.shinR: Joint.legR,
+  };
+
+  static String _node(Joint j) => j.name[0].toUpperCase() + j.name.substring(1);
 
   /// Versión del pelo que cabe bajo cada sombrero; sin sombrero, 'free'.
   static const _hairUnder = {
@@ -94,9 +127,9 @@ class AvatarModels {
   };
 
   final Materials _materials;
-  final Map<Joint, List<_Piece>> _body;
+  final Map<String, List<_Piece>> _body;
 
-  /// Punto de giro de cada parte, respecto a su padre (la cadera o el torso).
+  /// Punto de giro de cada parte, respecto a [parents].
   final Map<Joint, Vector3> pivots;
   final Map<String, Accessory> _accessories;
 
@@ -105,14 +138,18 @@ class AvatarModels {
   final Material glass, flame;
 
   static Future<AvatarModels> load(Materials materials) async {
-    final (avatar, extras) = await (loadScene('assets/models/avatar.glb'), loadScene('assets/models/accessories.glb')).wait;
-    final nodes = {for (final e in _nodes.entries) e.key: avatar.getChildByName(e.value)!};
-    final face = nodes[Joint.head]!.mesh!.primitives.firstWhere((p) => p.material.name == 'Face').geometry.extractMeshData();
+    final (avatar, hair, extras) = await (
+      loadScene('assets/models/avatar.glb'),
+      loadScene('assets/models/hair.glb'),
+      loadScene('assets/models/accessories.glb'),
+    ).wait;
+    final body = {for (final n in _tops(avatar)) n.name: n};
+    final face = body['Head']!.mesh!.primitives.firstWhere((p) => p.material.name == 'Face').geometry.extractMeshData();
     return AvatarModels._(
       materials,
-      nodes.map((j, n) => MapEntry(j, _pieces(n))),
-      nodes.map((j, n) => MapEntry(j, n.position.clone())),
-      {for (final n in _tops(extras)) ..._accessory(n)},
+      body.map((name, n) => MapEntry(name, _pieces(n))),
+      {for (final j in Joint.values) j: body[_node(j)]!.position.clone()},
+      {for (final n in _tops(hair).followedBy(_tops(extras))) ..._accessory(n)},
       _face(face, closed: false),
       _face(face, closed: true),
     );
@@ -124,8 +161,16 @@ class AvatarModels {
   static List<_Piece> _pieces(Node n) => [for (final p in n.mesh?.primitives ?? const <MeshPrimitive>[]) _Piece(p)];
 
   static Map<String, Accessory> _accessory(Node top) {
-    // El pelo trae una versión por tipo de sombrero; el resto es un accesorio con partes.
-    if (top.name.startsWith('hair_')) return {for (final n in top.children) n.name: Accessory._(_pieces(n), const [])};
+    // El pelo trae una versión por tipo de sombrero y, el largo, una melena que se mueve sola.
+    if (top.name.startsWith('hair_')) {
+      Node? child(String kind) => top.getChildByName('${top.name}_$kind');
+      final mane = child('mane'), low = child('low') ?? mane;
+      List<MovingPart> flowing(Node? at) => [if (mane != null) MovingPart._('mane', at!.position.clone(), _pieces(mane))];
+      return {
+        for (final (kind, moving) in [('free', flowing(mane)), ('band', flowing(low)), ('cover', flowing(low)), ('helmet', const <MovingPart>[])])
+          '${top.name}_$kind': Accessory._(_pieces(child(kind)!), moving),
+      };
+    }
     final still = [..._pieces(top)], moving = <MovingPart>[];
     for (final n in top.children) {
       final kind = n.name.substring(n.name.lastIndexOf('_') + 1);
@@ -145,28 +190,66 @@ class AvatarModels {
       uv[i * 2] = at.dx;
       uv[i * 2 + 1] = at.dy;
     }
-    return MeshGeometry.fromArrays(positions: d.positions, normals: d.normals, texCoords: uv, indices: d.indices, retainCpuData: false);
+    return MeshGeometry.fromArrays(positions: d.positions, normals: _calm(d.normals!), texCoords: uv, indices: d.indices, retainCpuData: false);
+  }
+
+  /// Normales de la cabeza inclinadas hacia la frente: la sombra no parte la cara en dos.
+  static Float32List _calm(Float32List n) {
+    final out = Float32List(n.length);
+    for (var i = 0; i < n.length; i += 3) {
+      final x = n[i] * 0.7, y = n[i + 1] * 0.7 + 0.45, z = n[i + 2] * 0.7 + 0.25, k = 1 / math.sqrt(x * x + y * y + z * z);
+      out[i] = x * k;
+      out[i + 1] = y * k;
+      out[i + 2] = z * k;
+    }
+    return out;
   }
 
   Accessory? hair(AvatarLook look) => _accessories['${look.hair}_${_hairUnder[look.hat] ?? 'free'}'];
   Accessory? operator [](String id) => _accessories[id];
 
-  /// Parte del cuerpo con sus colores, lista para añadirle accesorios.
-  PieceMerger body(Joint j, AvatarLook look) {
-    final skin = rgbLinear(look.skinColor), pants = rgbLinear(look.pantsColor), shoes = rgbLinear(look.shoesColor), white = Vector4.all(1);
-    return PieceMerger().._add(
-      _body[j]!,
-      (m) => switch (m) {
-        'Skin' => skin,
-        'Pants' => pants,
-        'Shoes' => shoes,
-        'Shirt' => white,
-        _ => null,
+  /// Qué piezas forman una parte del cuerpo según lo que lleve de cintura para abajo.
+  static List<String> _wearing(Joint j, String bottom) => switch (j) {
+    Joint.torso => const ['Torso', 'Hips'],
+    Joint.legL || Joint.legR => [
+      switch (bottom) {
+        'pants' => 'ThighPants',
+        'shorts' => 'ThighShort',
+        _ => 'ThighBare',
       },
-    );
+    ],
+    Joint.shinL || Joint.shinR => [bottom == 'pants' ? 'ShinPants' : 'ShinBare'],
+    _ => [_node(j)],
+  };
+
+  /// Parte del cuerpo con sus colores, lista para añadirle accesorios.
+  PieceMerger body(Joint j, AvatarLook look, {required bool outline}) {
+    final m = PieceMerger(outline: outline), paint = _clothes(look);
+    for (final name in _wearing(j, look.bottom)) {
+      m._add(_body[name]!, paint, normals: j == Joint.head ? (p) => p.calm ??= _calm(p.data.normals!) : null);
+    }
+    return m;
+  }
+
+  /// La falda, de pie o sentada; null con pantalón.
+  PieceMerger? skirt(AvatarLook look, {required bool sitting, required bool outline}) {
+    final pieces = _body[sitting ? '${look.bottom}_sit' : look.bottom];
+    return pieces == null ? null : (PieceMerger(outline: outline).._add(pieces, _clothes(look)));
+  }
+
+  static Vector4? Function(String) _clothes(AvatarLook look) {
+    final skin = rgbLinear(look.skinColor), pants = rgbLinear(look.pantsColor), shoes = rgbLinear(look.shoesColor), white = Vector4.all(1);
+    return (m) => switch (m) {
+      'Skin' => skin,
+      'Pants' => pants,
+      'PantsDark' => PieceMerger._shade(pants),
+      'Shoes' => shoes,
+      'Shirt' => white,
+      _ => null,
+    };
   }
 
   /// Material propio de un personaje: su hoja dibujada.
-  Material sheet(Texture2D map) => _materials.matte(map: map);
+  Material sheet(Texture2D map) => _materials.toon(map);
   void setSheet(Material m, Texture2D map) => _materials.setMap(m, map);
 }

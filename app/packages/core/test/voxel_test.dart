@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:iriblocks_core/iriblocks_core.dart';
+import 'package:cinderblocks_core/cinderblocks_core.dart';
 import 'package:test/test.dart';
 
 BlockAtlas get _atlas => BlockAtlas(

@@ -2,7 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' show Offset;
 
 import 'package:flutter_scene/scene.dart';
-import 'package:iriblocks_core/iriblocks_core.dart';
+import 'package:cinderblocks_core/cinderblocks_core.dart';
 import 'package:vector_math/vector_math.dart';
 
 /// Sube a la GPU una malla del núcleo. No conserva copia en memoria: lo construido no se lee después.
@@ -10,7 +10,7 @@ MeshGeometry upload(MeshArrays m) =>
     MeshGeometry.fromArrays(positions: m.positions, normals: m.normals, texCoords: m.uvs, colors: m.colors, indices: m.indices, retainCpuData: false);
 
 typedef UvMap = Offset Function(double u, double v);
-typedef _Part = ({MeshData data, Vector4 color, UvMap? uv, double x, double y, double z, int rot});
+typedef _Part = ({MeshData data, Float32List normals, Vector4 color, UvMap? uv, double x, double y, double z, int rot, double swell});
 
 /// Une varias mallas en una sola con el color pintado en los vértices: muchas piezas, una llamada de dibujo.
 class MeshMerger {
@@ -19,9 +19,10 @@ class MeshMerger {
   bool _textured = false;
 
   /// [color] multiplica el de los vértices. [uv] reubica las coordenadas de textura. La pieza gira [rot] cuartos de
-  /// vuelta y se lleva a (x, y, z).
-  void add(MeshData data, Vector4 color, {UvMap? uv, double x = 0, double y = 0, double z = 0, int rot = 0}) {
-    _parts.add((data: data, color: color, uv: uv, x: x, y: y, z: z, rot: rot));
+  /// vuelta y se lleva a (x, y, z). [normals] sustituye las de la malla solo para la luz. Con [swell] se añade engordada esos
+  /// metros y vuelta del revés: solo asoma por los bordes y hace de contorno, sin otra llamada de dibujo.
+  void add(MeshData data, Vector4 color, {UvMap? uv, double x = 0, double y = 0, double z = 0, int rot = 0, Float32List? normals, double swell = 0}) {
+    _parts.add((data: data, normals: normals ?? data.normals!, color: color, uv: uv, x: x, y: y, z: z, rot: rot, swell: swell));
     _vertices += data.vertexCount;
     _indices += data.indices?.length ?? data.vertexCount;
     _textured |= uv != null;
@@ -36,7 +37,12 @@ class MeshMerger {
     for (final p in _parts) {
       final d = p.data, count = d.vertexCount, from = d.indices;
       _turned(d.positions, pos, v * 3, count, p.rot, p.x, p.y, p.z);
-      _turned(d.normals!, nor, v * 3, count, p.rot, 0, 0, 0);
+      _turned(p.normals, nor, v * 3, count, p.rot, 0, 0, 0);
+      if (p.swell > 0) {
+        for (var k = v * 3; k < (v + count) * 3; k++) {
+          pos[k] += nor[k] * p.swell;
+        }
+      }
       _painted(d.colors, p.color, col, v * 4, count);
       if (uv != null && p.uv != null) {
         final tex = d.texCoords, map = p.uv!;
@@ -46,8 +52,10 @@ class MeshMerger {
           uv[(v + k) * 2 + 1] = at.dy;
         }
       }
-      for (var k = 0; k < (from?.length ?? count); k++) {
-        ix[i++] = v + (from?[k] ?? k);
+      final n = from?.length ?? count;
+      for (var k = 0; k < n; k++) {
+        final at = p.swell > 0 ? n - 1 - k : k;
+        ix[i++] = v + (from?[at] ?? at);
       }
       v += count;
     }

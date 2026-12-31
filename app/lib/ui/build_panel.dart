@@ -1,5 +1,5 @@
-import 'package:iriblocks_core/iriblocks_core.dart';
-import 'package:iriblocks_core/story/script.dart' show QuestId;
+import 'package:cinderblocks_core/cinderblocks_core.dart';
+import 'package:cinderblocks_core/story/script.dart' show QuestId;
 import 'package:material_ui/material_ui.dart';
 
 import '../game/hud.dart';

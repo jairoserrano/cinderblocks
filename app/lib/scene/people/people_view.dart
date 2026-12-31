@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_scene/scene.dart';
-import 'package:iriblocks_core/iriblocks_core.dart';
+import 'package:cinderblocks_core/cinderblocks_core.dart';
 
 import '../avatar/avatar_models.dart';
 import '../avatar/avatar_view.dart';
@@ -58,10 +58,12 @@ class PeopleView extends Visual {
     final offer = await Label.badge(materials, '!', const Color(0xFFFFD23F)), ready = await Label.badge(materials, '?', const Color(0xFF5CF0C0));
     for (final (i, n) in story.neighbors.indexed) {
       final name = await Label.text(materials, n.npc.name, fill: const Color(0xFFFFF3C9), outline: const Color(0xFF4A2F7C), height: 0.36);
-      final p = _Person(n, AvatarView(models, seed: i + 2, detail: quality.tier == QualityTier.low ? 0.3 : 0.6), name, {
-        Mark.offer: offer.twin(),
-        Mark.ready: ready.twin(),
-      });
+      final p = _Person(
+        n,
+        AvatarView(models, seed: i + 2, detail: quality.tier == QualityTier.low ? 0.35 : 0.6, outline: quality.tier != QualityTier.low),
+        name,
+        {Mark.offer: offer.twin(), Mark.ready: ready.twin()},
+      );
       view._people.add(p);
       view.node.addAll([p.view.node, p.name.node, for (final m in p.marks.values) m.node]);
     }

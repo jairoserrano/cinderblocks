@@ -1,5 +1,5 @@
 /// Catálogo del creador de personajes: id → nombre visible.
-/// Los ids de pelo, sombrero, gafas y espalda son también los nombres de nodo en assets/models/accessories.glb.
+/// Los ids de pelo, sombrero, gafas y espalda son también los nombres de nodo en assets/models: hair.glb y accessories.glb.
 library;
 
 import 'dart:math' as math;
@@ -12,11 +12,16 @@ const hairs = <String, String>{
   'hair_short': 'Corto',
   'hair_bob': 'Melena',
   'hair_long': 'Largo',
+  'hair_waist': 'Hasta la cintura',
+  'hair_wavy': 'Ondulado largo',
   'hair_ponytail': 'Coleta',
+  'hair_highpony': 'Coleta alta',
+  'hair_twintails': 'Dos coletas',
+  'hair_braid': 'Trenza larga',
+  'hair_braids': 'Dos trenzas',
   'hair_buns': 'Moños',
   'hair_curly': 'Rizado',
   'hair_spiky': 'De punta',
-  'hair_braids': 'Trenzas',
 };
 
 /// Sombreros.
@@ -67,6 +72,16 @@ const faces = <String, String>{
   'cat': 'Gatuna',
 };
 
+/// Pantalones y faldas; las faldas son nodos de avatar.glb.
+const bottoms = <String, String>{
+  'pants': 'Pantalón',
+  'shorts': 'Pantalón corto',
+  'skirt_flared': 'Falda con vuelo',
+  'skirt_pleated': 'Falda de tablas',
+  'skirt_long': 'Falda larga',
+  'skirt_tutu': 'Tutú',
+};
+
 /// Estampados de camiseta.
 const patterns = <String, String>{
   'plain': 'Lisa',
@@ -79,6 +94,7 @@ const patterns = <String, String>{
   'bolt': 'Rayo',
   'galaxy': 'Galaxia',
   'overall': 'Overol',
+  'sailor': 'Marinera',
 };
 
 const skinColors = [0xFFE0C7, 0xF6C9A0, 0xE0A878, 0xC18555, 0x97603A, 0x6B4128, 0x48291A, 0x8FD6FF, 0xB9F2A1, 0xD5B3FF, 0xFFB3D1, 0xC9CED8];
@@ -111,6 +127,20 @@ class Skin {
 
 const skins = <Skin>[
   Skin(
+    'marinera',
+    'Marinera',
+    AvatarLook(
+      hair: 'hair_waist',
+      hairColor: 0xFF9CC4,
+      pattern: 'sailor',
+      shirtColor: 0xFFFFFF,
+      shirtColor2: 0x1F7F8C,
+      bottom: 'skirt_pleated',
+      pantsColor: 0x2FA7A4,
+      shoesColor: 0x6B4256,
+    ),
+  ),
+  Skin(
     'exploradora',
     'Exploradora',
     AvatarLook(
@@ -125,6 +155,7 @@ const skins = <Skin>[
       pattern: 'overall',
       shirtColor: 0xFFD23F,
       shirtColor2: 0x1FA971,
+      bottom: 'shorts',
       pantsColor: 0x1FA971,
       shoesColor: 0x8A5A3C,
     ),
@@ -153,7 +184,7 @@ const skins = <Skin>[
     'Magia',
     AvatarLook(
       face: 'wink',
-      hair: 'hair_long',
+      hair: 'hair_wavy',
       hairColor: 0x8C5BFF,
       hat: 'hat_wizard',
       hatColor: 0x3D5AFE,
@@ -163,6 +194,7 @@ const skins = <Skin>[
       pattern: 'galaxy',
       shirtColor: 0x23263A,
       shirtColor2: 0xD65BFF,
+      bottom: 'skirt_long',
       pantsColor: 0x23263A,
       shoesColor: 0xFFD23F,
     ),
@@ -172,7 +204,7 @@ const skins = <Skin>[
     'Gamer',
     AvatarLook(
       face: 'cool',
-      hair: 'hair_bob',
+      hair: 'hair_twintails',
       hairColor: 0xFF6FB5,
       hat: 'hat_headphones',
       hatColor: 0x2ED3C6,
@@ -182,6 +214,7 @@ const skins = <Skin>[
       pattern: 'bolt',
       shirtColor: 0x23263A,
       shirtColor2: 0x8DDB4F,
+      bottom: 'skirt_flared',
       pantsColor: 0x5B6275,
       shoesColor: 0xFF6FB5,
     ),
@@ -201,6 +234,7 @@ const skins = <Skin>[
       pattern: 'stripes',
       shirtColor: 0xFFFFFF,
       shirtColor2: 0xFF4D5E,
+      bottom: 'shorts',
       pantsColor: 0x8A5A3C,
       shoesColor: 0x23263A,
     ),
@@ -238,6 +272,7 @@ const skins = <Skin>[
       pattern: 'rainbow',
       shirtColor: 0xFFFFFF,
       shirtColor2: 0xFF6FB5,
+      bottom: 'skirt_tutu',
       pantsColor: 0xD5B3FF,
       shoesColor: 0xFFD23F,
     ),
@@ -257,6 +292,7 @@ const skins = <Skin>[
       pattern: 'checks',
       shirtColor: 0xFF4D5E,
       shirtColor2: 0x23263A,
+      bottom: 'skirt_pleated',
       pantsColor: 0x23263A,
       shoesColor: 0xFF4D5E,
     ),
@@ -294,6 +330,7 @@ AvatarLook surpriseLook(AvatarLook look, math.Random random) {
     pattern: any(patterns.keys),
     shirtColor: shirt,
     shirtColor2: second,
+    bottom: any(bottoms.keys),
     pantsColor: pants,
     shoesColor: shoes,
   );

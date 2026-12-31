@@ -8,6 +8,7 @@ extension type const _Toy._(String name) implements FmatFeature {
   static const cutout = _Toy._('cutout');
   static const sway = _Toy._('sway');
   static const flow = _Toy._('flow');
+  static const toon = _Toy._('toon');
 }
 
 // Las combinaciones que el juego usa, escritas como constantes para que solo se compilen esos sombreadores.
@@ -15,6 +16,7 @@ const _flat = FmatSource<_Toy>('assets/materials/toy.fmat'), _shadowed = FmatSou
 const _glass = FmatSource<_Toy>('assets/materials/glass.fmat'), _screen = FmatSource<_Toy>('assets/materials/screen.fmat');
 final _flatPlain = FmatMaterial.define(_flat);
 final _flatTextured = FmatMaterial.define(_flat, features: const {_Toy.textured});
+final _flatToon = FmatMaterial.define(_flat, features: const {_Toy.textured, _Toy.toon});
 final _flatCutout = FmatMaterial.define(_flat, features: const {_Toy.textured, _Toy.cutout});
 final _flatSway = FmatMaterial.define(_flat, features: const {_Toy.sway});
 final _glassPlain = FmatMaterial.define(_glass);
@@ -23,6 +25,7 @@ final _glassFlow = FmatMaterial.define(_glass, features: const {_Toy.flow});
 final _screenPlain = FmatMaterial.define(_screen);
 final _shadowPlain = FmatMaterial.define(_shadowed);
 final _shadowTextured = FmatMaterial.define(_shadowed, features: const {_Toy.textured});
+final _shadowToon = FmatMaterial.define(_shadowed, features: const {_Toy.textured, _Toy.toon});
 final _shadowCutout = FmatMaterial.define(_shadowed, features: const {_Toy.textured, _Toy.cutout});
 final _shadowSway = FmatMaterial.define(_shadowed, features: const {_Toy.sway});
 
@@ -57,6 +60,13 @@ class Materials {
       m.parameters.setFloat('bend', bend);
       _timed.add(m);
     }
+    _all.add(m);
+    return m;
+  }
+
+  /// Personajes: luz de dibujo animado, en dos tonos.
+  Material toon(TextureSource map) {
+    final m = FmatMaterial(_shadows ? _shadowToon : _flatToon)..parameters.setTextureSource('map', map);
     _all.add(m);
     return m;
   }

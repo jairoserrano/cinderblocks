@@ -19,11 +19,13 @@ class AvatarLook {
     this.pattern = 'star',
     this.shirtColor = 0x2ED3C6,
     this.shirtColor2 = 0xFFD23F,
+    this.bottom = 'pants',
     this.pantsColor = 0x3D5AFE,
     this.shoesColor = 0xFFFFFF,
   });
 
-  final String name, face, hair, hat, glasses, back, pattern;
+  /// [bottom] es el pantalón o la falda, y [pantsColor] su color.
+  final String name, face, hair, hat, glasses, back, pattern, bottom;
   final int skinColor, hairColor, hatColor, glassesColor, backColor, shirtColor, shirtColor2, pantsColor, shoesColor;
 
   AvatarLook copyWith({
@@ -41,6 +43,7 @@ class AvatarLook {
     String? pattern,
     int? shirtColor,
     int? shirtColor2,
+    String? bottom,
     int? pantsColor,
     int? shoesColor,
   }) => AvatarLook(
@@ -58,6 +61,7 @@ class AvatarLook {
     pattern: pattern ?? this.pattern,
     shirtColor: shirtColor ?? this.shirtColor,
     shirtColor2: shirtColor2 ?? this.shirtColor2,
+    bottom: bottom ?? this.bottom,
     pantsColor: pantsColor ?? this.pantsColor,
     shoesColor: shoesColor ?? this.shoesColor,
   );
@@ -80,6 +84,7 @@ class AvatarLook {
     'pattern': pattern,
     'shirtColor': shirtColor,
     'shirtColor2': shirtColor2,
+    'bottom': bottom,
     'pantsColor': pantsColor,
     'shoesColor': shoesColor,
   };
@@ -105,6 +110,7 @@ class AvatarLook {
       pattern: s('pattern', d.pattern),
       shirtColor: c('shirtColor', d.shirtColor),
       shirtColor2: c('shirtColor2', d.shirtColor2),
+      bottom: s('bottom', d.bottom),
       pantsColor: c('pantsColor', d.pantsColor),
       shoesColor: c('shoesColor', d.shoesColor),
     );
@@ -114,7 +120,7 @@ class AvatarLook {
   bool operator ==(Object other) => other is AvatarLook && _key == other._key;
   @override
   int get hashCode => _key.hashCode;
-  (String, int, String, String, int, String, int, String, int, (String, int, String, int, int, int, int)) get _key => (
+  (String, int, String, String, int, String, int, String, int, (String, int, String, int, int, String, int, int)) get _key => (
     name,
     skinColor,
     face,
@@ -124,6 +130,6 @@ class AvatarLook {
     hatColor,
     glasses,
     glassesColor,
-    (back, backColor, pattern, shirtColor, shirtColor2, pantsColor, shoesColor),
+    (back, backColor, pattern, shirtColor, shirtColor2, bottom, pantsColor, shoesColor),
   );
 }

@@ -1,4 +1,4 @@
-import 'package:iriblocks_core/iriblocks_core.dart';
+import 'package:cinderblocks_core/cinderblocks_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';

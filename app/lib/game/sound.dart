@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
-import 'package:iriblocks_core/iriblocks_core.dart';
+import 'package:cinderblocks_core/cinderblocks_core.dart';
 
 /// Pone sonido a lo que ocurre. Escucha los eventos y sigue a la cámara: ningún otro sistema sabe que existe.
 /// Todo se calcula al arrancar en otro hilo; si el aparato no puede sonar, el juego sigue en silencio.

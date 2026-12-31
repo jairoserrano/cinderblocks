@@ -27,16 +27,16 @@ void main(List<String> args) {
     quality: quality,
     controls: Controls(tv: tv),
   )..load();
-  runApp(IriblocksApp(game: game));
+  runApp(CinderblocksApp(game: game));
 }
 
-class IriblocksApp extends StatelessWidget {
-  const IriblocksApp({required this.game, super.key});
+class CinderblocksApp extends StatelessWidget {
+  const CinderblocksApp({required this.game, super.key});
   final Game game;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Iriblocks',
+    title: 'Cinderblocks',
     debugShowCheckedModeBanner: false,
     theme: IriTheme.theme,
     // La isla se monta debajo de la portada, que se va con el primer frame dibujado: nunca se ve la pantalla vacía.
@@ -72,7 +72,7 @@ class _Loading extends StatelessWidget {
                   builder: (_, p, _) => Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('Iriblocks', style: IriTheme.text.copyWith(fontSize: 46, color: const Color(0xFFFFFFFF))),
+                      Text('Cinderblocks', style: IriTheme.text.copyWith(fontSize: 46, color: const Color(0xFFFFFFFF))),
                       const SizedBox(height: 18),
                       LinearProgressIndicator(
                         value: p,

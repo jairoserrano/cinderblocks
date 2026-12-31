@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:iriblocks_core/iriblocks_core.dart';
+import 'package:cinderblocks_core/cinderblocks_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../game/input_mode.dart';
@@ -49,7 +49,16 @@ final _tabs = <_Tab>[
     paints: [
       ('Camiseta', colors, (l) => l.shirtColor, (l, c) => l.copyWith(shirtColor: c)),
       ('Dibujo', colors, (l) => l.shirtColor2, (l, c) => l.copyWith(shirtColor2: c)),
-      ('Pantalón', colors, (l) => l.pantsColor, (l, c) => l.copyWith(pantsColor: c)),
+    ],
+  ),
+  _Tab(
+    'Falda y pantalón',
+    Icons.dry_cleaning_rounded,
+    options: bottoms,
+    get: (l) => l.bottom,
+    set: (l, v) => l.copyWith(bottom: v),
+    paints: [
+      ('Color', colors, (l) => l.pantsColor, (l, c) => l.copyWith(pantsColor: c)),
       ('Zapatos', colors, (l) => l.shoesColor, (l, c) => l.copyWith(shoesColor: c)),
     ],
   ),

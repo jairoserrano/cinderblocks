@@ -10,7 +10,7 @@ class IntroShot {
 
 const introShots = <IntroShot>[
   IntroShot(
-    'Bienvenida a Iriblocks',
+    'Bienvenida a Cinderblocks',
     'Una isla de bloques en medio del mar. Aquí cada vecino tenía una casa, un color favorito y demasiada energía.',
     from: Spot(72, 58, -88),
     to: Spot(44, 38, -66),

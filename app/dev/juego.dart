@@ -6,13 +6,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:iriblocks/game/controls.dart';
-import 'package:iriblocks/game/game.dart';
-import 'package:iriblocks/game/hud.dart';
-import 'package:iriblocks/game/saves.dart';
-import 'package:iriblocks/main.dart';
-import 'package:iriblocks/scene/quality.dart';
-import 'package:iriblocks_core/iriblocks_core.dart';
+import 'package:cinderblocks/game/controls.dart';
+import 'package:cinderblocks/game/game.dart';
+import 'package:cinderblocks/game/hud.dart';
+import 'package:cinderblocks/game/saves.dart';
+import 'package:cinderblocks/main.dart';
+import 'package:cinderblocks/scene/quality.dart';
+import 'package:cinderblocks_core/cinderblocks_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -44,7 +44,7 @@ void main() async {
     volume: 0,
   );
   final phone = Platform.environment['PANTALLA']?.split('x').map(double.parse).toList();
-  Widget app = IriblocksApp(game: game);
+  Widget app = CinderblocksApp(game: game);
   if (phone != null) {
     final size = Size(phone[0], phone[1]);
     app = SizedBox.fromSize(

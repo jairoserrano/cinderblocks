@@ -1,4 +1,4 @@
-# Iriblocks
+# Cinderblocks
 
 Juego web 3D de bloques: crea tu personaje y explora la isla.
 
@@ -24,3 +24,6 @@ Haz doble clic en `Jugar.bat` (requiere Node.js), o ejecuta `npm install` y `npm
 - `tools/blender/*.py`: modelos. Se regeneran con `npm run models` (Blender 5.1).
 - Pruebas: `node --experimental-strip-types dev/player-test.mjs`, `node dev/world-check.mjs` y, con `npx vite --port 5180` abierto, `node dev/game-test.mjs`.
 - `npm run build` genera `dist/`, que se puede publicar en cualquier hosting estático.
+
+## Licencia
+MIT (`LICENSE`). La fuente Fredoka lleva la suya, SIL Open Font License (`app/assets/fonts/OFL.txt`).

@@ -1,11 +1,16 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Clave de publicación: android/key.properties (fuera del repositorio) con storeFile, storePassword, keyAlias y keyPassword.
+val key = Properties().apply { rootProject.file("key.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
+
 android {
-    namespace = "com.iriblocks.iriblocks"
+    namespace = "dev.jairoserrano.cinderblocks"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -15,8 +20,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.iriblocks.iriblocks"
+        applicationId = "dev.jairoserrano.cinderblocks"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -29,11 +33,19 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (!key.isEmpty) create("tienda") {
+            storeFile = file(key.getProperty("storeFile"))
+            storePassword = key.getProperty("storePassword")
+            keyAlias = key.getProperty("keyAlias")
+            keyPassword = key.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Sin clave de publicación se firma con la de pruebas: sirve para probar, no para la tienda.
+            signingConfig = signingConfigs.findByName("tienda") ?: signingConfigs.getByName("debug")
         }
     }
 }

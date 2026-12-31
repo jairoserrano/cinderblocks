@@ -1,4 +1,4 @@
-# Arquitectura de Iriblocks
+# Arquitectura de Cinderblocks
 
 Un solo código en Dart para Android (teléfono y TV), iOS, Windows, macOS, Linux y web.
 Motor 3D: `flutter_scene`. Las dependencias van en una sola dirección:
@@ -29,13 +29,24 @@ widgets    une todo     dibuja       reglas (Dart puro)
 - **Guardado** (`game/saves.dart`): lo pide `Game` cuando ocurre algo que se conserva; como mucho una escritura por segundo.
 - **Construir** (`game/build_mode.dart`): cada aparato apunta a su manera (puntero, cruz central o cursor de celda); las reglas son las mismas (`core/build/builder.dart`).
 
+## Personajes
+
+- Modelos en `assets/models`: `avatar.glb` (cuerpo y faldas), `hair.glb` y `accessories.glb`. Los hace `tools/blender/build_avatar.py`; con `-- cuerpo`, `-- pelo` o `-- accesorios` rehace solo una parte.
+- Diez articulaciones (`Joint`, en `core/avatar/animator.dart`), con codos y rodillas. Cada parte se une en una sola malla.
+- Contorno de dibujo animado: una copia hinchada y del revés dentro de la misma malla (`MeshMerger.add(swell:)`), sin llamadas de dibujo extra. En calidad baja los vecinos no lo llevan.
+- Luz en dos tonos: opción `toon` de `toy.fmat` y `toy_shadow.fmat`.
+- Falda: una malla de pie, que se abre con el paso, y otra sentada. Debajo siempre hay un short.
+- Pelo: cada peinado tiene variantes según el sombrero (`_free`, `_band`, `_cover`, `_helmet`) y, si es largo, una melena que se mueve.
+- Cara, estampados y brillo del pelo se pintan en una textura por personaje (`scene/avatar/avatar_painter.dart`).
+- Para verlos todos juntos: `dev/personajes.dart`.
+
 ## Cómo ampliar
 
 | Para añadir… | Se toca |
 |---|---|
 | Un bloque | una línea al final de `packages/core/lib/catalog/blocks.dart` y su dibujo en `tools/content/block-textures.ts` |
 | Un mueble | una línea en `packages/core/lib/catalog/furniture.dart` y su modelo en `tools/blender/build_furniture.py` |
-| Ropa, pelo, sombreros | `packages/core/lib/catalog/looks.dart` y `tools/blender/build_avatar.py` |
+| Ropa, faldas, pelo, sombreros | `packages/core/lib/catalog/looks.dart` y `tools/blender/build_avatar.py` |
 | Un vecino o misión | `packages/core/lib/catalog/npcs.dart`, `packages/core/lib/story/` |
 | Otra isla o casa | `tools/content/` (genera JSON y modelos; el juego no cambia) |
 | Una pestaña del creador | una entrada en `_tabs` de `ui/creator.dart` |

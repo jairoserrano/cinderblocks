@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// Cada capa solo puede importar lo que dice ARCHITECTURE.md.
 void main() {
   final rules = <String, bool Function(String)>{
-    'scene': (i) => i.startsWith('dart:') || _packages(i, ['flutter_scene', 'vector_math', 'flutter', 'iriblocks_core']) || i.startsWith('scene/'),
+    'scene': (i) => i.startsWith('dart:') || _packages(i, ['flutter_scene', 'vector_math', 'flutter', 'cinderblocks_core']) || i.startsWith('scene/'),
     'ui': (i) =>
         i.startsWith('dart:') ||
         i.startsWith('package:') && !i.startsWith('package:flutter_scene/') ||

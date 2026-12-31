@@ -1,7 +1,7 @@
-name: iriblocks
-description: "Iriblocks: una isla de bloques para explorar, construir y decorar."
+name: cinderblocks
+description: "Cinderblocks: una isla de bloques para explorar, construir y decorar."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ^3.14.4
@@ -12,7 +12,7 @@ dependencies:
   flutter_scene: ^0.25.1
   flutter_scene_input: ^0.1.1
   flutter_soloud: ^5.6.1
-  iriblocks_core:
+  cinderblocks_core:
     path: packages/core
   hooks: ^2.2.0
   material_ui: ^1.14.0
@@ -28,6 +28,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  licenses:
+    - assets/fonts/OFL.txt
   assets:
     # Modelos, materiales y texturas compilados por hook/build.dart
     - flutter_scene_generated/

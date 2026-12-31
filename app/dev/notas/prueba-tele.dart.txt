@@ -256,7 +256,7 @@ class _SpikeState extends State<Spike> {
             })
           else
             Center(child: Text(info)),
-          const Positioned(left: 16, top: 16, child: Text('Iriblocks · prueba', style: TextStyle(fontSize: 22, color: Color(0xffffffff), decoration: TextDecoration.none))),
+          const Positioned(left: 16, top: 16, child: Text('Cinderblocks · prueba', style: TextStyle(fontSize: 22, color: Color(0xffffffff), decoration: TextDecoration.none))),
         ]),
       );
 }

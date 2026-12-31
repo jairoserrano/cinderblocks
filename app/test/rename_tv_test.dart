@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iriblocks/ui/letter_board.dart';
-import 'package:iriblocks/ui/widgets.dart';
+import 'package:cinderblocks/ui/letter_board.dart';
+import 'package:cinderblocks/ui/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'rename_support.dart';

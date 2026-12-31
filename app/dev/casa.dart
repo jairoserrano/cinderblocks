@@ -3,13 +3,13 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_scene/scene.dart';
-import 'package:iriblocks/scene/furniture/furniture_models.dart';
-import 'package:iriblocks/scene/furniture/furniture_view.dart';
-import 'package:iriblocks/scene/materials.dart';
-import 'package:iriblocks/scene/quality.dart';
-import 'package:iriblocks/scene/voxel/voxel_view.dart';
-import 'package:iriblocks/scene/world/world_view.dart';
-import 'package:iriblocks_core/iriblocks_core.dart';
+import 'package:cinderblocks/scene/furniture/furniture_models.dart';
+import 'package:cinderblocks/scene/furniture/furniture_view.dart';
+import 'package:cinderblocks/scene/materials.dart';
+import 'package:cinderblocks/scene/quality.dart';
+import 'package:cinderblocks/scene/voxel/voxel_view.dart';
+import 'package:cinderblocks/scene/world/world_view.dart';
+import 'package:cinderblocks_core/cinderblocks_core.dart';
 
 import 'visor.dart';
 

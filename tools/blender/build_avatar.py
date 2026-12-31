@@ -1,27 +1,30 @@
-"""Personaje y accesorios de Iriblocks -> public/models/avatar.glb y accessories.glb.
+"""Personajes de Cinderblocks -> app/assets/models: avatar.glb (cuerpo y faldas), hair.glb (peinados) y accessories.glb.
 
-Todo se define en coordenadas del juego (Y arriba, frente +Z, metros) y se convierte a Blender al crear la malla.
-El cuerpo son cajas redondeadas paramétricas con UV; los accesorios son campos de distancia (SDF) mallados con
-surface nets, simplificados y con normales analíticas (gradiente), para que queden suaves como juguetes.
+Todo se define en coordenadas del juego (Y arriba, frente +Z) y se convierte a Blender al crear la malla. Las formas son
+campos de distancia (SDF) mallados con surface nets, simplificados y con normales analíticas, para que queden suaves.
+El cuerpo va en metros; la cabeza y lo que lleva encima, en su propia escala (HEAD_S); lo de la espalda, en BACK_S.
+Uso: blender -b -P build_avatar.py [-- cuerpo|pelo|accesorios]. Los personajes de la versión web se hicieron con el script de la etiqueta v0.1.
 """
 import math
 import os
+import sys
 import bpy
+import mathutils
 import numpy as np
 
-OUT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'public', 'models'))
+OUT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'app', 'assets', 'models'))
 
 # ---- Medidas compartidas -------------------------------------------------------------------------------------
-HEAD_C, HEAD_H, HEAD_R = (0, .31, 0), (.32, .31, .285), .15          # local a Head
-TORSO_C, TORSO_H, TORSO_R = (0, .28, 0), (.295, .285, .165), .095     # local a Torso
-HIP_Y, NECK_Y, SHOULDER = .60, .56, (.392, .47, 0)
-EYE = (.125, .275)
+HIP_Y, NECK_Y = .767, .500      # cadera sobre el suelo y base de la cabeza sobre la cadera
+HEAD_C, HEAD_H, HEAD_S = (0, .31, 0), (.315, .31, .295), .7386
+BACK_S, BACK_AT = .68, (0, .045, .022)
+EYE = (.126, .251)
 
 # ---- Materiales ----------------------------------------------------------------------------------------------
 # nombre: color sRGB, rugosidad, metal, alfa.  Tint / TintDark los recolorea el juego.
 MATS = {
     'Skin': ('#f6c9a0', .65, 0, 1), 'Shirt': ('#ffffff', .75, 0, 1), 'Pants': ('#3d5afe', .8, 0, 1),
-    'Shoes': ('#ffffff', .55, 0, 1), 'Face': ('#ffffff', .6, 0, 1), 'Sole': ('#f3efe6', .8, 0, 1),
+    'Shoes': ('#ffffff', .55, 0, 1), 'PantsDark': ('#2c40b4', .8, 0, 1), 'Hair': ('#5a3420', .6, 0, 1), 'Face': ('#ffffff', .6, 0, 1), 'Sole': ('#f3efe6', .8, 0, 1),
     'Tint': ('#ff6fb5', .6, 0, 1), 'TintDark': ('#b84d80', .65, 0, 1),
     'Gold': ('#ffc93c', .32, .45, 1), 'White': ('#fbf8f2', .6, 0, 1), 'Dark': ('#2a2b3d', .5, 0, 1),
     'Grey': ('#aab2c4', .4, .3, 1), 'Pink': ('#ff9fc6', .7, 0, 1), 'Red': ('#ff4d5e', .5, 0, 1), 'Blue': ('#5cc8ff', .5, 0, 1),
@@ -95,112 +98,20 @@ def build_mesh(name, parts):
     return me
 
 
-# ---- Cajas redondeadas paramétricas (cuerpo) -----------------------------------------------------------------
-def rbox(c, h, r, flat=(2, 2, 2), corner=4, deform=None, mat='Skin', uv=None):
-    c, h = np.array(c, float), np.array(h, float)
-    r = min(r, *(h - 1e-4))
-    axes = []
-    for i in range(3):
-        inner = h[i] - r
-        arc = [inner + r * math.tan(math.radians(45 * k / corner)) for k in range(1, corner + 1)]
-        mid = list(np.linspace(-inner, inner, flat[i] + 1))
-        axes.append([-a for a in reversed(arc)] + mid + arc)
-    verts, index, faces = [], {}, []
-
-    def vid(q):
-        k = tuple(round(float(x), 6) for x in q)
-        if k not in index:
-            index[k] = len(verts)
-            verts.append(q)
-        return index[k]
-    for ax in range(3):
-        u, w = (ax + 1) % 3, (ax + 2) % 3
-        for s in (-1, 1):
-            for a in range(len(axes[u]) - 1):
-                for b in range(len(axes[w]) - 1):
-                    q = []
-                    for i, j in ((a, b), (a + 1, b), (a + 1, b + 1), (a, b + 1)):
-                        p = np.zeros(3)
-                        p[ax], p[u], p[w] = s * h[ax], axes[u][i], axes[w][j]
-                        q.append(vid(p))
-                    faces.append(q if s > 0 else q[::-1])
-    Q = np.array(verts)
-    K = np.clip(Q, -(h - r), h - r)
-    N = Q - K
-    N /= np.linalg.norm(N, axis=1, keepdims=True)
-    P = K + N * r + c
-    if deform:
-        e = 1e-3
-        J = np.stack([(deform(P + e * np.eye(3)[i]) - deform(P - e * np.eye(3)[i])) / (2 * e) for i in range(3)], -1)
-        N = np.einsum('nji,nj->ni', np.linalg.inv(J), N)
-        N /= np.linalg.norm(N, axis=1, keepdims=True)
-        P = deform(P)
-    uvs = uv(P, faces) if uv else None
-    return P, faces, N, mat, uvs
-
-
-def taper(y0, sx0, sz0, y1, sx1, sz1, cx=0, cz=0):
-    def f(p):
-        t = np.clip((p[:, 1] - y0) / (y1 - y0), 0, 1)
-        q = p.copy()
-        q[:, 0] = cx + (p[:, 0] - cx) * (sx0 + (sx1 - sx0) * t)
-        q[:, 2] = cz + (p[:, 2] - cz) * (sz0 + (sz1 - sz0) * t)
-        return q
-    return f
-
-
-def perimeter_u(x, z):
-    """Fracción de perímetro del torso; 0.5 = centro del pecho, crece hacia +X, costura en la espalda."""
-    hx, hz = TORSO_H[0], TORSO_H[2]
-    k = np.maximum(np.maximum(np.abs(x) / hx, np.abs(z) / hz), 1e-6)
-    x, z = x / k, z / k
-    total = 4 * (hx + hz)
-    ax = np.abs(x)
-    s = np.where(z >= hz - 1e-5, ax, np.where(z <= -hz + 1e-5, 2 * hz + 2 * hx - ax, hx + (hz - z)))
-    return .5 + np.where(x >= 0, 1, -1) * s / total
-
-
-def torso_uv(P, faces):
-    out = []
-    y0, y1 = TORSO_C[1] - TORSO_H[1], TORSO_C[1] + TORSO_H[1]
-    for f in faces:
-        q = P[f]
-        side = 1 if q[:, 0].mean() >= 0 else -1
-        u = perimeter_u(np.abs(q[:, 0]) + 1e-7, q[:, 2])
-        out += [(.5 + side * (uu - .5), (yy - y0) / (y1 - y0)) for uu, yy in zip(u, q[:, 1])]
-    return out
-
-
-def sleeve_uv(cx):
-    """La manga usa la zona lateral del patrón (sin dibujo central) a la misma escala que el torso."""
-    def f(P, faces):
-        out = []
-        for q in (P[f] for f in faces):
-            out += [(.77 + .055 * math.sin(math.atan2(p[0] - cx, p[2])), min(1, (p[1] + SHOULDER[1]) / .57)) for p in q]
-        return out
-    return f
-
-
-def front_z(x, y):
-    """z de la superficie frontal de la cabeza."""
-    dx = np.maximum(np.abs(x) - (HEAD_H[0] - HEAD_R), 0)
-    dy = np.maximum(np.abs(y - HEAD_C[1]) - (HEAD_H[1] - HEAD_R), 0)
-    return HEAD_H[2] - HEAD_R + np.sqrt(np.maximum(HEAD_R ** 2 - dx ** 2 - dy ** 2, 0))
-
-
+# ---- Cara ----------------------------------------------------------------------------------------------------
 def face_patch():
-    n, x0, y0, w = 14, -.25, .055, .50
-    V, UVv = [], []
-    for j in range(n + 1):
-        for i in range(n + 1):
-            u, v = i / n, j / n
-            x, y = x0 + w * u, y0 + w * v
-            V.append((x, y, float(front_z(np.array(x), np.array(y)))))
-            UVv.append((u, v))
-    V = np.array(V)
+    """Rejilla que sigue la cara; el juego dibuja encima ojos y boca."""
+    n, w, y0 = 16, .30, -.065
+    X, Y = np.meshgrid(np.linspace(-w, w, n + 1), np.linspace(y0, y0 + 2 * w, n + 1))
+    Z = np.full(X.shape, .5)
+    for _ in range(80):
+        Z = np.maximum(Z - head((X, Y, Z)) * .8, 0)
+    V = np.stack([X, Y, Z], -1).reshape(-1, 3)
+    k = lambda j, i: j * (n + 1) + i
+    faces = [(k(j, i), k(j, i + 1), k(j + 1, i + 1), k(j + 1, i)) for j in range(n) for i in range(n) if min(Z[j, i], Z[j, i + 1], Z[j + 1, i + 1], Z[j + 1, i]) > .04]
     N = head_grad(V)
-    faces = [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(n) for i in range(n)]
-    return V + N * .004, faces, N, 'Face', [UVv[i] for f in faces for i in f]
+    uv = [((V[i][0] + w) / (2 * w), (V[i][1] - y0) / (2 * w)) for f in faces for i in f]
+    return V + N * .005, faces, N, 'Face', uv
 
 
 # ---- SDF -----------------------------------------------------------------------------------------------------
@@ -308,13 +219,21 @@ def heart_pts(c, s, n=36):
     return out
 
 
+def bowl(p):
+    """Cráneo sin barbilla, para lo que rodea la cabeza."""
+    return ell(p, HEAD_C, HEAD_H)
+
+
 def head(p):
-    return box(p, HEAD_C, HEAD_H, HEAD_R)
+    """Un solo óvalo que se estrecha hacia abajo: mejillas llenas y barbilla pequeña, sin uniones."""
+    t = np.clip((HEAD_C[1] - p[1]) / (1.05 * HEAD_H[1]), 0, 1.1)
+    y = np.where(p[1] < HEAD_C[1], (p[1] - HEAD_C[1]) / 1.05, p[1] - HEAD_C[1])
+    return ell((p[0] / (1 - .40 * t ** 2.7), HEAD_C[1] + y, (p[2] - .30 * HEAD_H[2] * t ** 2) / (1 - .26 * t ** 2)), HEAD_C, HEAD_H) * .85
 
 
 def torso(p):
-    t = np.clip(p[1] / .56, 0, 1)
-    return box((p[0] / (.88 + .12 * t), p[1], p[2]), TORSO_C, TORSO_H, TORSO_R)
+    """El torso visto desde la escala de los accesorios de la espalda."""
+    return body([p[i] * BACK_S + BACK_AT[i] for i in range(3)]) / BACK_S
 
 
 def grad(f, V, e=.003):
@@ -328,15 +247,23 @@ def head_grad(V):
     return g / np.linalg.norm(g, axis=1, keepdims=True)
 
 
+BOX = [1.0, 1.2, .75]   # hasta dónde se busca la superficie
+
+
+def bowl_grad(V):
+    g = grad(bowl, V)
+    return g / np.linalg.norm(g, axis=1, keepdims=True)
+
+
 def surface(f, h):
     """Naive surface nets."""
-    g = np.arange(-1.3, 1.3, .05)
-    X = np.meshgrid(g, g, g, indexing='ij')
+    gs = [np.arange(-lim, lim, .05) for lim in BOX]
+    X = np.meshgrid(*gs, indexing='ij')
     near = np.abs(f(X)) < .07
     ax = []
     for i in range(3):
         idx = np.where(near.any(axis=tuple(j for j in range(3) if j != i)))[0]
-        ax.append(np.arange(g[idx[0]] - .06, g[idx[-1]] + .06 + h, h) + h * .37)
+        ax.append(np.arange(gs[i][idx[0]] - .06, gs[i][idx[-1]] + .06 + h, h) + h * .37)
     D = f(np.meshgrid(*ax, indexing='ij'))
     S = D < 0
     shp = tuple(n - 1 for n in D.shape)
@@ -431,191 +358,375 @@ def shifted(part, d):
     return part[0] - np.array(d), *part[1:]
 
 
+def scaled(part, s):
+    return part[0] * s, *part[1:]
+
+
 # ---- Personaje -----------------------------------------------------------------------------------------------
+# Cada parte cuelga recta de su articulación (metros); las poses las pone el juego.
+CHEST, WAIST, HIPS = ((0, .297, 0), (.138, .113, .097)), ((0, .156, 0), (.110, .108, .084)), ((0, .027, 0), (.138, .097, .106))
+UPPER, FORE, THIGH, SHIN = .202, .181, .346, .421   # largos: hombro-codo, codo-muñeca, cadera-rodilla, rodilla-suelo
+BELT = .113                                        # cintura de pantalones y faldas
+
+
+def sym(p):
+    return np.abs(p[0]), p[1], p[2]
+
+
+def body(p):
+    """Torso en metros, desde la cadera."""
+    return many([ell(p, *CHEST), ell(p, *WAIST), ell(p, *HIPS), cone(sym(p), (.032, .391, -.005), (.127, .378, -.005), .041, .044)], .058)
+
+
+def wrapped(part, y0, y1, zc=0.):
+    """UV cilíndrica: u = .5 delante y costura detrás. Los triángulos que cruzan la costura se cortan por ella."""
+    V, F, N, m, _ = part
+    V, N, faces, cuts = list(V), list(N), [], {}
+
+    def cut(a, b):
+        k = (min(a, b), max(a, b))
+        if k not in cuts:
+            t = V[a][0] / (V[a][0] - V[b][0])
+            cuts[k] = len(V)
+            V.append(V[a] + (V[b] - V[a]) * t)
+            N.append(N[a] + (N[b] - N[a]) * t)
+        return cuts[k]
+    for f in F:
+        xs = [V[i][0] for i in f]
+        if min(xs) < -1e-6 and max(xs) > 1e-6 and sum(V[i][2] for i in f) / 3 < zc:
+            for s in (1, -1):
+                q = []
+                for a, b in zip(f, (*f[1:], f[0])):
+                    if V[a][0] * s >= 0:
+                        q.append(a)
+                    if (V[a][0] > 0) != (V[b][0] > 0) and abs(V[a][0]) > 1e-9 and abs(V[b][0]) > 1e-9:
+                        q.append(cut(a, b))
+                faces += [(q[0], q[k], q[k + 1]) for k in range(1, len(q) - 1)]
+        else:
+            faces.append(tuple(f))
+    V, N = np.array(V), np.array(N)
+    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+    uv = []
+    for f in faces:
+        side = 1 if V[list(f), 0].sum() >= 0 else -1
+        uv += [(.5 + side * math.atan2(abs(V[i][0]), V[i][2] - zc) / (2 * math.pi), min(1, max(0, (V[i][1] - y0) / (y1 - y0)))) for i in f]
+    return V, faces, N, m, uv
+
+
+def with_uv(part, f):
+    V, F, N, m, _ = part
+    return V, F, N, m, f(V, F)
+
+
+def sleeve_uv(V, F):
+    """La manga usa la zona lateral del estampado, sin el dibujo del pecho."""
+    return [(.77 + .055 * math.sin(math.atan2(V[i][0], V[i][2])), min(1, max(0, (V[i][1] + .30) / .34))) for f in F for i in f]
+
+
+def arm(p, r=0.):
+    return cone(p, (0, 0, 0), (0, -UPPER, 0), .043 + r, .036 + r)
+
+
+def thigh(p, r=0.):
+    return cone(p, (0, 0, 0), (0, -THIGH, 0), .071 + r, .052 + r)
+
+
+def shin(p, r=0.):
+    return smin(cone(p, (0, 0, 0), (0, -SHIN + .086, -.006), .052 + r, .037 + r), ell(p, (0, -.115, -.016), (.050 + r, .115, .050 + r)), .03)
+
+
+def shoe(p):
+    return smax(many([ell(p, (0, -SHIN + .052, .056), (.056, .052, .098)), ell(p, (0, -SHIN + .064, -.008), (.053, .066, .064))], .03), -SHIN - p[1], .006)
+
+
+def hand(p, s):
+    """Mano con el pulgar hacia dentro; s = 1 la izquierda."""
+    q = (p[0] * s, p[1], p[2])
+    ds = [ell(q, (0, -FORE - .042, .004), (.029, .044, .038))]
+    for dz, ln in ((-.023, .046), (-.008, .056), (.008, .058), (.023, .048)):
+        ds.append(path(q, [(.002, -FORE - .068, dz + .004, .0125), (.004, -FORE - .068 - ln * .6, dz * 1.05 + .007, .0118), (-.005, -FORE - .068 - ln, dz * 1.05 + .012, .009)], .005))
+    ds.append(path(q, [(-.010, -FORE - .022, .028, .0165), (-.020, -FORE - .055, .046, .0135), (-.019, -FORE - .076, .050, .010)], .006))
+    return smin(many(ds, .010), cone(q, (0, 0, 0), (0, -FORE, 0), .036, .028), .02)
+
+
+# ---- Faldas: una versión de pie y otra que cae sobre las piernas al sentarse ---------------------------------
+def skirt(p, y0, r1, n, amp, sharp, r0=.119, y1=BELT, out=0., lo=None, flat=.88, ruffle=0.):
+    t = np.clip((y1 - p[1]) / (y1 - y0), 0, 1)
+    a = np.arctan2(p[0], p[2])
+    wave = np.abs(((a * n / (2 * math.pi)) % 1) * 2 - 1) * 2 - 1 if sharp else np.cos(a * n)
+    want = r0 + (r1 - r0) * t ** .88 + amp * (.12 + .88 * t) * wave + out
+    r = L(p[0], p[2] / (flat + .06 * t))
+    d = smax(smax((r - want) * .75, (y0 if lo is None else lo) + ruffle * np.cos(a * n * 2) - p[1], .008), p[1] - y1, .008)
+    return smax(d, -np.maximum((r - want + .030 - out) * .75, p[1] - y1 + .03), .008)
+
+
+def lap(p, reach, w, n, amp, fall=0.):
+    """Falda sentada: del talle cae sobre los muslos y, si es larga, por delante de las piernas."""
+    t = np.clip(p[2] / reach, 0, 1)
+    a = np.arctan2(p[0], p[1] + .03)
+    q = sym(p)
+    over = cone(q, (.055, .004, 0), (.072, .002, reach), .096, .094)
+    side = box(p, (0, -.034, reach * .5), (w * .88 + .0 * t, .050, reach * .5 + .045), .048)
+    d = smin(over, side, .06)
+    if fall:
+        d = smin(d, cone(q, (.050, -.02, reach - .02), (.078, -fall, reach + .03), .092, .112), .05)
+        d = smax(d, -fall - p[1], .012)
+    d = d - amp * np.cos(a * n) * t
+    waist = smax(ell(p, (0, .05, -.002), (.146, .13, .116)), p[1] - BELT, .01)
+    return smin(d, waist, .06)
+
+
+SKIRTS = {
+    'skirt_flared': (dict(y0=-.205, r1=.292, n=9, amp=.020, sharp=False), dict(reach=.29, w=.205, n=10, amp=.007)),
+    'skirt_pleated': (dict(y0=-.225, r1=.268, n=18, amp=.009, sharp=True), dict(reach=.31, w=.195, n=18, amp=.004)),
+    'skirt_long': (dict(y0=-.520, r1=.300, n=11, amp=.017, sharp=False), dict(reach=.37, w=.195, n=9, amp=.007, fall=.30)),
+    'skirt_tutu': (dict(y0=-.120, r1=.325, n=16, amp=.016, sharp=False, ruffle=.012), dict(reach=.23, w=.255, n=16, amp=.011)),
+}
+
+
+def build_skirts(root):
+    for name, (up, down) in SKIRTS.items():
+        stand = [solid(lambda p: skirt(p, **up), 'Pants', 2300 if name == 'skirt_pleated' else 1700, .011)]
+        sit = [solid(lambda p: lap(p, **down), 'Pants', 900, .013)]
+        if name == 'skirt_pleated':
+            y0 = up['y0']
+            band = lambda p: smax(skirt(p, **up, out=.004), np.abs(p[1] - y0 - .052) - .016, .004)
+            stand.append(solid(band, 'PantsDark', 1500, .009))
+        if name == 'skirt_tutu':
+            for i, (y, r) in enumerate(((-.075, .285), (-.030, .235))):
+                stand.append(solid(lambda p: skirt(p, y0=y, r1=r, n=14 - 2 * i, amp=.016, sharp=False, ruffle=.012), 'PantsDark' if i == 0 else 'Pants', 1200, .012))
+        belt = lambda p: smax(np.abs(body(p) - .012) - .010, np.abs(p[1] - BELT + .010) - .017, .006)
+        stand.append(solid(belt, 'PantsDark', 420, .009))
+        sit.append(solid(belt, 'PantsDark', 420, .009))
+        node(name, root, mesh=build_mesh(name, stand))
+        node(name + '_sit', root, mesh=build_mesh(name + '_sit', sit))
+
+
 def build_avatar():
     reset()
     root = node('Avatar')
-    tor = node('Torso', root, (0, HIP_Y, 0), build_mesh('Torso', [
-        rbox(TORSO_C, TORSO_H, TORSO_R, (6, 4, 2), 3, taper(0, .88, 1, .56, 1, 1), 'Shirt', torso_uv),
-        rbox((0, .02, 0), (.268, .075, .172), .06, (1, 1, 1), 2, None, 'Pants'),
-        rbox((0, .565, 0), (.11, .06, .10), .05, (1, 1, 1), 2, None, 'Skin'),
-    ]))
-    ears = rbox((0, 0, 0), (.035, .062, .048), .03, (1, 1, 1), 2)
-    hb = rbox(HEAD_C, HEAD_H, HEAD_R, (1, 1, 1), 5)
-    node('Head', tor, (0, NECK_Y, 0), build_mesh('Head', [
-        hb, *[(ears[0] + np.array([s * .311, .25, -.01]), *ears[1:]) for s in (-1, 1)], face_patch()]))
-    for name, s in (('ArmL', 1), ('ArmR', -1)):
-        node(name, tor, (s * SHOULDER[0], SHOULDER[1], 0), build_mesh(name, [
-            rbox((0, -.10, 0), (.10, .165, .115), .075, (2, 2, 2), 3, taper(-.26, 1.08, 1.08, .06, .92, .95), 'Shirt', sleeve_uv(0)),
-            rbox((0, -.26, 0), (.077, .15, .088), .06, (1, 1, 1), 2),
-            rbox((0, -.415, .005), (.088, .085, .10), .065, (1, 1, 1), 3),
-            rbox((-s * .055, -.385, .085), (.038, .058, .042), .036, (1, 1, 1), 2),
-        ]))
-    for name, s in (('LegL', 1), ('LegR', -1)):
-        node(name, root, (s * .138, HIP_Y, 0), build_mesh(name, [
-            rbox((0, -.215, 0), (.128, .265, .148), .075, (1, 1, 1), 3, taper(-.48, .92, .90, .05, 1, 1), 'Pants'),
-            rbox((0, -.43, 0), (.127, .045, .143), .035, (1, 1, 1), 2, None, 'Pants'),
-            rbox((0, -.505, .035), (.132, .078, .185), .07, (1, 1, 1), 3, None, 'Shoes'),
-            rbox((0, -.573, .037), (.138, .027, .193), .025, (1, 1, 1), 2, None, 'Sole'),
-        ]))
+    n = lambda name, parts, at=(0, 0, 0): node(name, root, at, build_mesh(name, parts))
+    n('Torso', [wrapped(solid(lambda p: smax(body(p), .118 - p[1], .008), 'Shirt', 900, .013), .10, .42),
+                solid(lambda p: cone(p, (0, .54, -.004), (0, .385, -.004), .038, .043), 'Skin', 160, .013)], (0, HIP_Y, 0))
+    n('Hips', [solid(lambda p: smax(ell(p, HIPS[0], tuple(x * 1.07 for x in HIPS[1])), p[1] - BELT, .008), 'Pants', 420, .013),
+               solid(lambda p: smax(np.abs(body(p) - .010) - .009, np.abs(p[1] - BELT + .010) - .017, .006), 'PantsDark', 420, .009)])
+    # La cabeza se modela en su propia escala, la misma de pelos, sombreros y gafas
+    ears = lambda p: ell(sym(p), (.308, .245, -.03), (.030, .055, .042))
+    n('Head', [scaled(solid(lambda p: smin(head(p), ears(p), .015), 'Skin', 1500, .018), HEAD_S), scaled(face_patch(), HEAD_S)], (0, NECK_Y, 0))
+    for side, s in (('L', 1), ('R', -1)):
+        n('Arm' + side, [with_uv(solid(lambda p: smax(arm(p, .009 + .007 * np.clip(-p[1] / .12, 0, 1)), -.122 - p[1], .010), 'Shirt', 420, .011), sleeve_uv),
+                         solid(lambda p: smax(arm(p), p[1] + .095, .006), 'Skin', 260, .012)], (s * .1404, .369, -.004))
+        n('Fore' + side, [solid(lambda p: hand(p, s), 'Skin', 900, .0085)], (0, -UPPER, 0))
+        node('Leg' + side, root, (s * .0735, HIP_Y, 0))
+        node('Shin' + side, root, (0, -THIGH, 0))
+    # Piernas: las dos son iguales; una versión con pantalón y otra al aire, con mallas cortas debajo de las faldas
+    sole = lambda p: smax(shoe(p) - .004, p[1] + SHIN - .016, .003)
+    feet = [solid(shoe, 'Shoes', 620, .010), solid(sole, 'Sole', 260, .008)]
+    n('ThighPants', [solid(lambda p: thigh(p, .010), 'Pants', 300, .013)])
+    n('ShinPants', [solid(lambda p: smax(cone(p, (0, 0, 0), (0, -SHIN + .075, -.004), .0615, .054), -SHIN + .078 - p[1], .008), 'Pants', 320, .012), *feet])
+    n('ThighBare', [solid(lambda p: smax(thigh(p), p[1] + .10, .006), 'Skin', 260, .012), solid(lambda p: smax(thigh(p, .007), -.135 - p[1], .008), 'PantsDark', 260, .012)])
+    n('ThighShort', [solid(lambda p: smax(thigh(p), p[1] + .17, .006), 'Skin', 220, .012), solid(lambda p: smax(thigh(p, .016), -.215 - p[1], .008), 'Pants', 300, .012)])
+    n('ShinBare', [solid(lambda p: smax(shin(p), -.20 - p[1], .004), 'Skin', 260, .012), solid(lambda p: smax(smax(shin(p, .006), p[1] + .150, .006), -SHIN + .05 - p[1], .006), 'White', 320, .011), *feet])
+    build_skirts(root)
     export('avatar')
 
 
 # ---- Pelo ----------------------------------------------------------------------------------------------------
-def groove(p, n, amp):
-    return amp * np.cos(np.arctan2(p[0], -p[2]) * n) * np.clip(L(p[0], p[2]) * 5 - .5, 0, 1)
+def on(az, el, s):
+    """Punto alrededor de la cabeza: giro (0 = frente, + = su izquierda), altura y separación."""
+    a, e = math.radians(az), math.radians(el)
+    return HEAD_H[0] * s * math.cos(e) * math.sin(a), HEAD_C[1] + HEAD_H[1] * s * math.sin(e), HEAD_H[2] * s * math.cos(e) * math.cos(a) - .025
 
 
-def scalp(p, th, yb, n=22, amp=.005, line=.43, wide=.25):
-    d = head(p) - th - groove(p, n, amp)
-    d = smax(d, -box(p, (0, line - .28, .37), (wide, .28, .25), .13), .035)
-    return smax(d, yb - p[1], .04)
+def strand(p, pts, r0, k=.014, tip=.006, full=.45):
+    """Mechón que sigue una curva y acaba en punta."""
+    P = np.array(pts, float)
+    n, out = len(P), []
+    for i in range(n - 1):
+        a, b, c, d = P[max(i - 1, 0)], P[i], P[i + 1], P[min(i + 2, n - 1)]
+        for t in (0, .5):
+            out.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
+    out.append(P[-1])
+    m = len(out) - 1
+    rad = [tip + (r0 - tip) * (1 if i / m < full else 1 - ((i / m - full) / (1 - full)) ** 1.5) for i in range(m + 1)]
+    return path(p, [(*q, r) for q, r in zip(out, rad)], k)
 
 
-def hair_short(p, m):
-    a = scalp(p, .05, .17, 18, .006)
-    locks = [cone(p, (-.17 + .115 * i, .60 - .012 * i, .20), (-.06 + .11 * i, .455 - .012 * i * i / 3, .30), .075, .035) for i in range(3)]
-    locks += [cone(p, (-.18, .57, .20), (-.24, .44, .27), .07, .03)]
-    locks += [cone(p, (s * .325, .36, .10), (s * .325, .20, .125), .04, .02) for s in (-1, 1)]
-    if m == 'free':
-        locks += [cone(p, (.02, .62, -.10), (.10, .74, -.13), .06, .018), cone(p, (-.03, .62, -.12), (-.02, .71, -.18), .05, .015)]
-    return many([a, *locks], .025)
+def lock(p, pts, r, thin=2.):
+    """Mechón plano a los dos lados de la cara."""
+    x0 = pts[1][0]
+    return strand((x0 + (np.abs(p[0]) - x0) * thin, p[1], p[2]), [(x0 + (x - x0) * thin, y, z) for x, y, z in pts], r) / thin
 
 
-def curtain(p, th, yb, zcut, amp=.007):
-    """Melena que cae recta desde la cabeza; por debajo del cuello solo queda detrás de zcut."""
-    y = np.maximum(p[1], .26)
-    d = box((p[0], y, p[2]), HEAD_C, HEAD_H, HEAD_R) - th - groove(p, 20, amp)
-    d = smax(d, yb - p[1], .05)
-    z = zcut + np.clip(p[1] / .10, 0, 1) * (.13 - zcut)
-    return smax(d, p[2] - z, .05)
+def crown(p, low=.14):
+    """Casco de pelo, abierto en la cara."""
+    a = np.arctan2(p[0], -p[2])
+    d = ell(p, (0, .318, -.015), (.347, .342, .328)) - .008 * np.cos(a * 13) * np.clip((.62 - p[1]) * 3, 0, 1)
+    d = smax(d, -ell(p, (0, .18, .30), (.284, .318, .272)), .04)
+    return smax(d, low - p[1], .05)
 
 
-def fringe(p, y=.425, n=5, x=.20, r=.052):
+FRINGE = {  # raíz del flequillo, y mechones: giro, altura de la punta y grosor
+    'straight': (0, ((-56, -14, .078), (-37, 5, .075), (-18, 10, .072), (1, 12, .072), (20, 10, .072), (39, 4, .075), (58, -16, .078))),
+    'swept': (28, ((-58, -22, .085), (-36, 2, .088), (-13, 9, .086), (10, 15, .080), (33, 6, .082), (58, -18, .085))),
+    'parted': (0, ((-60, -20, .086), (-40, 0, .085), (-22, 15, .075), (22, 15, .075), (40, 0, .085), (60, -20, .086))),
+}
+
+
+def fringe(p, kind):
+    root, locks = FRINGE[kind]
     ds = []
+    for a, tip, r in locks:
+        turn = (7 if a < 0 else -5) if kind != 'parted' else (-6 if a < 0 else 6)
+        ds.append(strand(p, [on(root + a * .15, 78, .98), on(root * .5 + a * .62, 54, 1.055), on(a, 30, 1.06), on(a + turn, tip, 1.09)], r))
+    return many(ds, .014)
+
+
+def sidelocks(p, y, flick=0., r=.072):
+    m = (y + .28) / 2
+    return lock(p, [(.255, .50, .0), (.322, .30, .075), (.326, m, .11), (.300 + flick, y, .125)], r)
+
+
+def nape(p, end=-46, out=1.10, r=.095):
+    ds = []
+    for i in range(7):
+        az, w = 104 + 152 * i / 6, (i % 2) * 2 - 1
+        ds.append(strand(p, [on(az, 40, .98), on(az, 5, 1.02), on(az, -24, 1.04), on(az + w * 6, end + 5 * (i % 2), out)], r))
+    return many(ds, .014)
+
+
+def tuft(p):
+    return strand(p, [on(20, 80, 1.), on(10, 84, 1.20), on(70, 74, 1.36)], .03, full=.2)
+
+
+def mane(p, y, n=9, depth=.14, amp=.018, rx=(1.10, 1.15, 1.10, 1.00), rz=(1.10, 1.00, .80), wave=0., spread=.50):
+    """Melena: lámina curva por detrás, con mechones anchos que acaban en punta."""
+    top = HEAD_C[1]
+    t = np.clip((top - p[1]) / (top - y), 0, 1)
+    X, Z = .315 * np.interp(t, [0, .3, .7, 1], rx), .295 * np.interp(t, [0, .35, 1], rz)
+    z = p[2] + .02
+    a = np.arctan2(p[0] / X, -z / Z)
+    ripple = wave * np.sin(t * 15 + np.abs(a) * 1.5) * np.clip(t * 3 - .5, 0, 1)
+    u = (a * n / math.pi + .5) % 1 * 2 - 1
+    s = np.minimum(X, Z)
+    bulge = amp * np.sqrt(np.maximum(1 - u * u, 0)) * np.clip(.25 + t * 1.3, 0, 1) + ripple
+    out = (L(p[0] / X, z / Z) - 1) * s - bulge
+    d = np.maximum(out, -(out + .042))
+    hem = y + depth * np.abs(u) ** 1.4 + .13 * (top - y) * (1 - np.cos(a))
+    d = smax(d, (hem - p[1]) * .6, .014)
+    d = smax(d, (np.abs(a) - (1.62 - spread * t)) * s, .016)
+    return smax(d, p[1] - .40, .04) * .8
+
+
+def tail(p, pts, r, n=5, wave=0.):
+    """Coleta: un cuerpo grueso con surcos y varias puntas."""
+    P = [np.array(q, float) for q in pts]
+    ds = [strand(p, P, r, .03, .010, .55)]
     for i in range(n):
-        t = -1 + 2 * i / (n - 1)
-        ds.append(cone(p, (t * x * .95, .575, .235), (t * x * 1.12, y + .02 * abs(t), .292 - .045 * t * t), r * 1.2, r * .72))
-    return many(ds, .012)
+        a = 2 * math.pi * i / n
+        d = np.array([math.cos(a), 0, math.sin(a)]) * r * .55
+        k = [q + d * w for q, w in zip(P, [.3] + [1.] * (len(P) - 2) + [1.5])]
+        k[-1] = k[-1] + np.array([0, .10 * (i % 2) + .03, 0])
+        ds.append(strand(p, k, r * .62, .02, .008, .5))
+    return many(ds, .018)
 
 
-def hair_bob(p, m):
-    c = curtain(p, .055 + .028 * np.clip(1 - (p[1] - .02) / .22, 0, 1), .025, .10)
-    side = [cone(p, (s * .325, .42, .13), (s * .315, .09, .165), .052, .05) for s in (-1, 1)]
-    return many([scalp(p, .05, .1), c, *side, fringe(p)], .022)
+def tie(p, c, r, up=(0, 1, 0)):
+    l = rot_inv([p[i] - c[i] for i in range(3)], frame(up, (0, .3, 1) if abs(up[2]) < .9 else (0, 1, 0)))
+    return L(L(l[0], l[2]) - r, l[1]) - .024
 
 
-def hair_long(p, m):
-    side = [path(p, [(s * .315, .46, .14, .055), (s * .345, .22, .165, .064), (s * .325, .02, .205, .064), (s * .285, -.19, .215, .022)]) for s in (-1, 1)]
-    tail = [cone(p, (x, .06, -.285), (x * 1.06, -.16 - .03 * math.cos(x * 8), -.305), .055, .035) for x in (-.24, -.12, 0, .12, .24)]
-    sweep = [cone(p, (-.05, .60, .22), (.21, .425, .275), .068, .036), cone(p, (-.06, .60, .22), (-.23, .43, .262), .066, .036), cone(p, (.06, .62, .16), (.29, .47, .185), .07, .045)]
-    return many([scalp(p, .052, .1), curtain(p, .058, -.11, -.07), *side, *tail, *sweep], .022)
+def plait(p, pts, r0, r1):
+    """Trenza: nudos alternos a lo largo de una línea."""
+    P, ds = np.array(pts, float), []
+    n = len(P)
+    for i in range(n - 1):
+        r = r0 + (r1 - r0) * i / (n - 1)
+        for s in (-1, 1):
+            c = P[i] + (P[i + 1] - P[i]) * (.25 if s > 0 else .75)
+            ds.append(ell(p, (c[0] + s * r * .36, c[1], c[2]), (r * .80, r * .60, r * .82), frame((-s * .75, 1, 0))))
+    return many(ds, .008)
 
 
-def tail_y(m):
-    return .47 if m == 'free' else .27
-
-
-def hair_ponytail(p, m):
-    y = tail_y(m)
-    a = scalp(p, .042, .10, 26, .005)
-    t = [path(p, [(0, y, -.31, .05), (0, y + .03, -.43, .085), (0, y - .06, -.495, .115), (.01, y - .24, -.505, .11), (.02, y - .42, -.45, .06), (.03, y - .53, -.40, .015)], .03)]
-    t.append(path(p, [(-.03, y, -.42, .07), (-.07, y - .18, -.47, .07), (-.075, y - .38, -.42, .014)], .03))
-    sweep = [cone(p, (.10, .60, .20), (-.22, .435, .272), .066, .034), cone(p, (.10, .60, .20), (.23, .44, .265), .062, .034)]
-    sweep += [cone(p, (s * .325, .40, .13), (s * .325, .13, .155), .034, .014) for s in (-1, 1)]
-    return many([a, *t, *sweep], .02)
-
-
-def tie_ponytail(p, m):
-    y = tail_y(m)
-    return L(L(p[0], p[1] - y - .008) - .080, p[2] + .372) - .024
-
-
-def parting(p, back):
-    """Raya del pelo: surco que no llega al cuero cabelludo."""
-    return smax(L(p[0], np.maximum(-p[2] - back, 0)) - .012, .018 - head(p), .01)
-
-
-def bun_c(m):
-    return (.222, .745, -.02, .128) if m == 'free' else (.30, .10, -.27, .105)
-
-
-def hair_buns(p, m):
-    q = (np.abs(p[0]), p[1], p[2])
-    x, y, z, r = bun_c(m)
-    ang = np.arctan2(q[1] - y, q[0] - x)
-    rad = L(q[0] - x, q[1] - y, q[2] - z)
-    bun = rad - r - .007 * np.cos(ang * 3 + rad * 0 + (q[2] - z) * 38)
-    part = [cone(q, (.03, .60, .22), (.235, .43, .265), .066, .034), cone(q, (.325, .40, .13), (.32, .06, .175), .036, .016)]
-    a = scalp(p, .045, .08, 24, .006)
-    a = smax(a, -parting(p, .05), .02)
-    return many([a, bun, *part], .014)
-
-
-def tie_buns(p, m):
-    q = (np.abs(p[0]), p[1], p[2])
-    x, y, z, r = bun_c(m)
-    c, up = ((x - .022, y - .085, z), (.38, .92, 0)) if m == 'free' else ((x - .045, y + .035, z + .065), (.55, -.3, -.75))
-    l = rot_inv([q[i] - c[i] for i in range(3)], frame(up, (0, .3, 1)))
-    return L(L(l[0], l[2]) - r * .80, l[1]) - .024
-
-
-def curls():
-    rng = np.random.default_rng(4)
-    pts = []
-    n = 200
+def curls(seed, n, keep, size=.070):
+    rng, pts = np.random.default_rng(seed), []
     for i in range(n):
         y = 1 - 2 * (i + .5) / n
         a = i * 2.399963
         d = np.array([math.cos(a) * math.sqrt(1 - y * y), y, math.sin(a) * math.sqrt(1 - y * y)])
-        k = np.clip(d * 1.6 * np.array(HEAD_H), -(np.array(HEAD_H) - .1), np.array(HEAD_H) - .1)
-        c = np.array(HEAD_C) + k + d * .135
-        if c[2] > .07 and c[1] < .47 and abs(c[0]) < .27 or c[1] < .06 or (c[2] > .15 and c[1] < .40):
-            continue
-        pts.append((c, .068 + .016 * rng.random()))
+        c = np.array(HEAD_C) + d * (np.array(HEAD_H) + .035)
+        if keep(c):
+            pts.append((c, size + .016 * rng.random()))
     return pts
 
 
-CURLS = curls()
+CURLS = curls(4, 170, lambda c: c[1] > .06 and not (c[2] > .05 and c[1] < .47 and abs(c[0]) < .27) and not (c[2] > .13 and c[1] < .42))
 
 
-def hair_curly(p, m):
-    d = scalp(p, .04, .09, 1, 0)
-    for c, r in CURLS:
+def curly(p, extra=()):
+    d = crown(p, .10)
+    for c, r in [*CURLS, *extra]:
         d = smin(d, ball(p, c, r), .012)
     return d
 
 
-def hair_spiky(p, m):
-    d = scalp(p, .045, .13, 16, .006)
-    S = [((0, .60, .15), (.05, .82, .24), .13), ((-.17, .59, .12), (-.27, .79, .19), .12), ((.17, .59, .12), (.29, .77, .17), .12),
-         ((0, .62, -.02), (0, .86, -.07), .14), ((-.21, .57, -.03), (-.42, .72, -.08), .13), ((.21, .57, -.03), (.42, .72, -.08), .13),
-         ((0, .58, -.19), (0, .76, -.36), .14), ((-.19, .52, -.19), (-.36, .60, -.37), .13), ((.19, .52, -.19), (.36, .60, -.37), .13),
-         ((-.13, .38, -.23), (-.20, .33, -.46), .14), ((.13, .38, -.23), (.20, .33, -.46), .14), ((0, .27, -.24), (0, .16, -.45), .13), ((-.19, .22, -.21), (-.27, .10, -.38), .11), ((.19, .22, -.21), (.27, .10, -.38), .11),
-         ((-.28, .36, -.09), (-.46, .33, -.19), .12), ((.28, .36, -.09), (.46, .33, -.19), .12),
-         ((-.10, .57, .20), (-.10, .42, .335), .058), ((.02, .57, .20), (.05, .41, .335), .058), ((.14, .56, .20), (.19, .43, .30), .055), ((-.18, .55, .19), (-.24, .43, .27), .05)]
-    return many([d, *[cone(p, a, b, r, .010) for a, b, r in S], *[cone(p, (s * .325, .38, .10), (s * .33, .17, .15), .045, .010) for s in (-1, 1)]], .035)
+def spikes(p):
+    ds = [cone(p, on(az, el, .78), on(az + 10, min(el + 8, 88), ln), r, .010) for az, el, r, ln in (
+        (0, 84, .100, 1.44), (150, 60, .105, 1.54), (-140, 58, .105, 1.52), (78, 58, .092, 1.42), (-82, 56, .092, 1.44), (180, 26, .100, 1.46), (122, 20, .092, 1.42), (-122, 18, .092, 1.42))]
+    return many(ds, .02)
 
 
-BRAID = [(.335 - .012 * i, .10 - .078 * i, .175 + .016 * i, .064 - .003 * i) for i in range(5)]
+def pony_y(m):
+    return .47 if m == 'free' else .25
 
 
-def hair_braids(p, m):
-    q = (np.abs(p[0]), p[1], p[2])
-    a = smax(scalp(p, .045, .08, 24, .006), -parting(p, .28), .02)
-    ds = [a, cone(q, (.03, .60, .22), (.235, .43, .268), .066, .036), cone(q, (.32, .40, .13), (.34, .14, .16), .05, .05)]
-    for i, (x, y, z, r) in enumerate(BRAID):
-        for s in (-1, 1):
-            ds.append(ell(q, (x + s * .024, y + s * .016, z + .006 * s), (r * .82, r * .62, r * .85), frame((-s * .75, 1, 0))))
-    x, y, z, r = BRAID[-1]
-    ds.append(cone(q, (x - .012, y - .085, z + .008), (x - .02, y - .15, z + .012), .046, .012))
-    return many(ds, .008)
+BACK_BRAID = [(0, .10 - .085 * i, -.345 + .010 * min(i, 6), 0)[:3] for i in range(9)]
+SIDE_BRAID = [(.330 - .008 * i, .06 - .080 * i, .10 + .012 * i) for i in range(6)]
+
+# Cada peinado: la parte fija (según lo que haya encima), los adornos y la melena que se mueve sola.
+HAIR = {
+    'hair_short': dict(top=lambda p, m: many([crown(p, .16), fringe(p, 'swept'), sidelocks(p, .10, r=.050), nape(p)] + ([tuft(p)] if m == 'free' else []), .014)),
+    'hair_bob': dict(top=lambda p, m: many([crown(p), fringe(p, 'straight'), sidelocks(p, -.09, -.03), mane(p, -.16, 9, .06, .014, (1.10, 1.18, 1.18, 1.02), (1.10, 1.04, .92), spread=.05)], .014)),
+    'hair_long': dict(top=lambda p, m: many([crown(p), fringe(p, 'swept'), sidelocks(p, -.22)], .014), mane=lambda p: mane(p, -.34)),
+    'hair_waist': dict(top=lambda p, m: many([crown(p), fringe(p, 'straight'), sidelocks(p, -.36)], .014), mane=lambda p: mane(p, -.66, 9, .12, .015)),
+    'hair_wavy': dict(top=lambda p, m: many([crown(p), fringe(p, 'parted'), sidelocks(p, -.30, .05)], .014),
+                      mane=lambda p: mane(p, -.58, 7, .18, .024, (1.10, 1.22, 1.26, 1.20), (1.10, 1.08, .95), .014)),
+    'hair_ponytail': dict(top=lambda p, m: many([crown(p, .10), fringe(p, 'swept'), sidelocks(p, .02, r=.050)], .014), pivot=lambda m: (0, pony_y(m), -.33),
+                          mane=lambda p: tail(p, [(0, .47, -.30), (0, .50, -.42), (0, .36, -.50), (0, .10, -.47), (0, -.10, -.42)], .085),
+                          tie=lambda p, m: tie(p, (0, pony_y(m) + .010, -.350), .062, (0, .25, -1))),
+    'hair_highpony': dict(top=lambda p, m: many([crown(p, .10), fringe(p, 'straight'), sidelocks(p, -.14)], .014), pivot=lambda m: (0, .64 if m == 'free' else .25, -.20 if m == 'free' else -.33),
+                          mane=lambda p: tail(p, [(0, .64, -.17), (0, .77, -.30), (0, .66, -.46), (0, .30, -.50), (0, -.08, -.46), (0, -.42, -.40)], .098, 6),
+                          tie=lambda p, m: tie(p, (0, .665, -.195), .070, (0, .9, -.75)) if m == 'free' else tie(p, (0, .26, -.350), .062, (0, .25, -1))),
+    'hair_twintails': dict(top=lambda p, m: many([crown(p, .10), fringe(p, 'straight'), sidelocks(p, -.10)], .014), pivot=lambda m: (0, .42 if m == 'free' else .20, -.10),
+                           mane=lambda p: tail((np.abs(p[0]), p[1], p[2]), [(.27, .42, -.10), (.40, .46, -.13), (.47, .30, -.15), (.48, -.04, -.14), (.43, -.40, -.10)], .088),
+                           tie=lambda p, m: tie((np.abs(p[0]), p[1], p[2]), (.335, .435 if m == 'free' else .215, -.115), .060, (1, .25, -.2))),
+    'hair_buns': dict(top=lambda p, m: many([crown(p, .10), fringe(p, 'parted'), sidelocks(p, .02, r=.050), bun(p, m)], .012), tie=lambda p, m: bun_tie(p, m)),
+    'hair_curly': dict(top=lambda p, m: curly(p)),
+    'hair_spiky': dict(top=lambda p, m: many([crown(p, .16), fringe(p, 'swept'), sidelocks(p, .12, .03, r=.050), nape(p, -44, 1.22), spikes(p)], .014)),
+    'hair_braids': dict(top=lambda p, m: many([crown(p, .10), fringe(p, 'parted'), nape(p, -30, 1.0), plait((np.abs(p[0]), p[1], p[2]), SIDE_BRAID, .066, .046),
+                                              strand((np.abs(p[0]), p[1], p[2]), [(.31, .30, .04), (.335, .16, .08), (.325, .04, .10)], .05, full=.9),
+                                              cone((np.abs(p[0]), p[1], p[2]), (.288, -.37, .162), (.280, -.45, .165), .044, .012)], .010),
+                        tie=lambda p, m: tie((np.abs(p[0]), p[1], p[2]), (.290, -.345, .160), .034)),
+    'hair_braid': dict(top=lambda p, m: many([crown(p, .06), fringe(p, 'parted'), sidelocks(p, -.12), nape(p, -34, 1.0)], .014), pivot=lambda m: (0, .12, -.30),
+                       mane=lambda p: many([plait(p, BACK_BRAID, .098, .066), cone(p, (0, -.60, -.285), (0, -.72, -.275), .056, .012)], .010), mane_tie=lambda p: tie(p, (0, -.585, -.285), .046)),
+}
 
 
-def tie_braids(p, m):
-    q = (np.abs(p[0]), p[1], p[2])
-    x, y, z, r = BRAID[-1]
-    return L(L(q[0] - x + .01, q[2] - z - .006) - .036, q[1] - y + .052) - .019
+def bun_c(m):
+    return (.225, .650, -.03, .118) if m == 'free' else (.27, .11, -.23, .105)
+
+
+def bun(p, m):
+    q, (x, y, z, r) = (np.abs(p[0]), p[1], p[2]), bun_c(m)
+    rad = L(q[0] - x, q[1] - y, q[2] - z)
+    return rad - r - .007 * np.cos(np.arctan2(q[1] - y, q[0] - x) * 3 + (q[2] - z) * 38)
+
+
+def bun_tie(p, m):
+    q, (x, y, z, r) = (np.abs(p[0]), p[1], p[2]), bun_c(m)
+    d = np.array([x, y - HEAD_C[1], z])
+    d /= np.linalg.norm(d)
+    return tie(q, tuple(np.array([x, y, z]) - d * r * .72), r * .72, tuple(d))
 
 
 def hat_limit(d, p, m):
@@ -623,23 +734,38 @@ def hat_limit(d, p, m):
     if m == 'free':
         return d
     if m == 'helmet':
-        return smax(smax(d, head(p) - .06, .02), -.005 - p[1], .02)
-    th, y = (.055, .44) if m == 'band' else (.024, .425)
+        return smax(smax(d, bowl(p) - .06, .02), -.005 - p[1], .02)
+    th, y = (.050, .47) if m == 'band' else (.024, .425)
     return smax(d, smin(head(p) - th, p[1] - y, .05), .02)
 
 
-HAIR = {'hair_short': (hair_short,), 'hair_bob': (hair_bob,), 'hair_long': (hair_long,), 'hair_ponytail': (hair_ponytail, tie_ponytail),
-        'hair_buns': (hair_buns, tie_buns), 'hair_curly': (hair_curly,), 'hair_spiky': (hair_spiky,), 'hair_braids': (hair_braids, tie_braids)}
+def shiny(part):
+    """El brillo del pelo está dibujado: u = giro, v = altura en la cabeza."""
+    return wrapped(part, .05, .70, -.02)
 
 
 def build_hair():
-    for name, fs in HAIR.items():
+    reset()
+    whole = lambda p: np.minimum(head(p), ball(p, (0, .30, 0), .22))
+    for name, h in HAIR.items():
         top = node(name)
         for m in ('free', 'band', 'cover', 'helmet'):
-            parts = [solid(lambda p: hat_limit(fs[0](p, m), p, m), 'Tint', 2800 if len(fs) == 1 else 2550, .017, head)]
-            if len(fs) > 1 and m != 'helmet':
-                parts.append(solid(lambda p: fs[1](p, m), 'White', 400, .012, head))
-            node(f'{name}_{m}', top, mesh=build_mesh(f'{name}_{m}', parts))
+            parts = [shiny(solid(lambda p: hat_limit(h['top'](p, m), p, m), 'Hair', 3000 if name in ('hair_curly', 'hair_braids') else 2300, .017, whole))]
+            if 'tie' in h and m != 'helmet':
+                parts.append(solid(lambda p: h['tie'](p, m), 'White', 260, .013, whole))
+            node(f'{name}_{m}', top, mesh=build_mesh(f'{name}_{m}', [scaled(q, HEAD_S) for q in parts]))
+        if 'mane' not in h:
+            continue
+        piv = h['pivot']('free') if 'pivot' in h else (0, .32, -.18)
+        parts = [shiny(solid(h['mane'], 'Hair', 2300, .018))]
+        if 'mane_tie' in h:
+            parts.append(solid(h['mane_tie'], 'White', 200, .013))
+        node(f'{name}_mane', top, [x * HEAD_S for x in piv], build_mesh(f'{name}_mane', [scaled(shifted(q, piv), HEAD_S) for q in parts]))
+        # Con sombrero, la coleta nace más abajo
+        low = h['pivot']('cover') if 'pivot' in h else piv
+        if low != piv:
+            node(f'{name}_low', top, [x * HEAD_S for x in low])
+    export('hair')
 
 
 # ---- Sombreros -----------------------------------------------------------------------------------------------
@@ -648,7 +774,7 @@ YB = .415   # borde inferior de los sombreros que cubren la coronilla
 
 def dome(p, th, y=YB, lift=0.):
     q = (p[0], np.where(p[1] > .45, .45 + (p[1] - .45) / (1 + lift), p[1]), p[2])
-    return smax(head(q) - th, y - p[1], .02)
+    return smax(bowl(q) - th, y - p[1], .02)
 
 
 def band_y(p, y0, y1, th, k=.015):
@@ -727,14 +853,14 @@ def ear(p, base, tip, w, d, curve=1.6):
 
 def hat_cat():
     q = lambda p: (np.abs(p[0]), p[1], p[2])
-    E = ((.205, .615, .0), (.285, .865, .01), .115, .05, 1.35)
+    E = ((.200, .555, .0), (.285, .835, .01), .115, .05, 1.35)
     return [solid(headband, 'TintDark', 700, .013, head), solid(lambda p: ear(q(p), *E)[0], 'Tint', 1100, .012, head),
             solid(lambda p: ear(q(p), *E)[1], 'Pink', 500, .010, head)]
 
 
 def hat_bunny():
-    A = ((-.135, .64, 0), (-.215, 1.12, -.02), .088, .045, 3.)
-    B1 = ((.135, .64, 0), (.20, .93, 0), .088, .045, 6.)
+    A = ((-.135, .605, 0), (-.215, 1.12, -.02), .088, .045, 3.)
+    B1 = ((.135, .605, 0), (.20, .93, 0), .088, .045, 6.)
 
     def folded(p, i):
         up = ear(p, *B1)[i]
@@ -786,17 +912,17 @@ def hat_headphones():
 
 def hat_helmet():
     win = lambda p, g=0.: box(p, (0, .305, .42), (.275 + g, .215 + g, .34), .13)
-    shell = lambda p: smax(smax(smax(head(p) - .150, .112 - head(p), .012), -win(p), .02), -.035 - p[1], .02)
-    rim = lambda p: smax(np.abs(win(p, .008)) - .022, np.abs(head(p) - .146) - .024, .022)
-    collar = lambda p: smax(np.abs(box(p, (0, -.02, 0), (.355, .30, .325), .17)) - .035, np.abs(p[1] + .025) - .038, .025)
-    pods = lambda p: cyl((np.abs(p[0]), p[1], p[2]), (.485, .29, -.03), .105, .045, 0, .03)
+    shell = lambda p: smax(smax(smax(bowl(p) - .150, .112 - bowl(p), .012), -win(p), .02), -.035 - p[1], .02)
+    rim = lambda p: smax(np.abs(win(p, .008)) - .022, np.abs(bowl(p) - .146) - .024, .022)
+    collar = lambda p: smax(np.abs(L(p[0] / 1.05, p[2]) - .285) - .042, np.abs(p[1] + .035) - .040, .025)
+    pods = lambda p: cyl((np.abs(p[0]), p[1], p[2]), (.480, .29, -.03), .105, .045, 0, .03)
     dots = lambda p: cyl((np.abs(p[0]), p[1], p[2]), (.525, .29, -.03), .055, .022, 0, .015)
     ant = lambda p: many([cone(p, (.485, .36, -.03), (.50, .74, -.05), .014, .011), cone(p, (.485, .36, -.03), (.487, .42, -.034), .03, .02)], .01)
     bulb = lambda p: ball(p, (.50, .76, -.05), .036)
-    stripe = lambda p: smax(smax(head(p) - .163, .128 - head(p), .004), smax(np.abs(p[0]) - .055, .56 - p[1], .01), .008)
-    visor = lambda p: smax(np.abs(head(p) - .128) - .005, win(p, .004), .004)
+    stripe = lambda p: smax(smax(bowl(p) - .163, .128 - bowl(p), .004), smax(np.abs(p[0]) - .055, .56 - p[1], .01), .008)
+    visor = lambda p: smax(np.abs(bowl(p) - .128) - .005, win(p, .004), .004)
     v = solid(visor, 'Glass', 1000, .010)
-    keep = [i for i, f in enumerate(v[1]) if v[2][list(f)].mean(0) @ (head_grad(v[0][list(f)]).mean(0)) > .5]   # solo la cara exterior
+    keep = [i for i, f in enumerate(v[1]) if v[2][list(f)].mean(0) @ (bowl_grad(v[0][list(f)]).mean(0)) > .5]   # solo la cara exterior
     v = (v[0], [v[1][i] for i in keep], *v[2:])
     return [solid(shell, 'Tint', 1300, .016), solid(rim, 'Grey', 550, .013), solid(collar, 'Grey', 420, .016), solid(pods, 'Grey', 300, .016),
             solid(dots, 'Red', 180, .012), solid(ant, 'Grey', 120, .010), solid(bulb, 'Red', 100, .013), solid(stripe, 'Red', 180, .010), v]
@@ -877,7 +1003,7 @@ def hat_unicorn():
         R = .068 * (1 - t) + .008 + .007 * np.cos(tw - l[1] * 70) * (1 - t * .8)
         return smax((r - R) * .75, np.abs(l[1] - H / 2) - H / 2, .015)
     q = lambda p: (np.abs(p[0]), p[1], p[2])
-    E = ((.20, .62, 0), (.265, .83, .01), .072, .045, 1.8)
+    E = ((.195, .57, 0), (.265, .81, .01), .072, .045, 1.8)
     base = lambda p: ell(p, (0, .675, .165), (.10, .045, .095))
     locks = lambda k: (lambda p: many([cone(p, u, v, .05, .022) for u, v in k], .02))
     pk = [((-.05, .72, .10), (-.17, .655, .27)), ((-.05, .73, .02), (-.16, .72, -.13))]
@@ -888,7 +1014,7 @@ def hat_unicorn():
 
 
 # ---- Gafas ---------------------------------------------------------------------------------------------------
-GZ = .318
+GZ = .296
 
 
 def temples(q, r=.012, y=None):
@@ -906,7 +1032,7 @@ def glasses(d2, y=None, frame_w=.014, lens='Glass', depth=.017):
 
 def build_glasses():
     ex, ey = EYE
-    r = glasses(lambda q: L(q[0] - ex, q[1] - ey) - .092)
+    r = glasses(lambda q: L(q[0] - ex, q[1] - ey) - .100)
     s = glasses(lambda q: poly2(q[0], q[1], star_pts((ex + .008, ey), .128, .070)) - .010, y=ey + .04)
     h = glasses(lambda q: poly2(q[0], q[1], heart_pts((ex + .003, ey - .005), .098)) - .004, y=ey + .04)
     lens = lambda q: extr(np.abs(q[0] - .128) - .105, q[1] - (ey - .005), .068, .045)
@@ -1073,17 +1199,31 @@ def back_guitar():
 
 def build_accessories():
     reset()
-    build_hair()
     for f in (hat_cap, hat_beanie, hat_crown, hat_cat, hat_bunny, hat_wizard, hat_headphones, hat_helmet, hat_pirate, hat_flowers, hat_unicorn):
         node(f.__name__, mesh=build_mesh(f.__name__, f()))
     build_glasses()
+    resize(HEAD_S)
+    before = set(bpy.data.objects)
     back_wings()
     back_dragon()
     back_cape()
     back_jetpack()
     for f in (back_backpack, back_guitar):
         node(f.__name__, mesh=build_mesh(f.__name__, f()))
+    resize(BACK_S, BACK_AT, before)
     export('accessories')
+
+
+def resize(s, at=(0, 0, 0), skip=()):
+    """Pasa a metros lo modelado en otra escala: la malla queda ya al tamaño del juego."""
+    at = B(np.array(at, float))
+    for o in bpy.data.objects:
+        if o in skip:
+            continue
+        moves = o.name.endswith(('_cloth', '_L', '_R', '_flame'))
+        o.location = [c * s + (d if moves else 0) for c, d in zip(o.location, at)]
+        if o.type == 'MESH':
+            o.data.transform(mathutils.Matrix.Translation((0, 0, 0) if moves else at) @ mathutils.Matrix.Scale(s, 4))
 
 
 def export(name):
@@ -1097,5 +1237,8 @@ def export(name):
     print(f'>> {f}  {os.path.getsize(f) / 1024:.0f} KB')
 
 
-build_avatar()
-build_accessories()
+JOBS = {'cuerpo': build_avatar, 'pelo': build_hair, 'accesorios': build_accessories}
+if __name__ == '__main__':
+    wanted = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else JOBS
+    for job in wanted:
+        JOBS[job]()

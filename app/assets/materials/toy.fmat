@@ -1,9 +1,10 @@
 // Luz de juguete: cielo arriba, rebote abajo y sol, en una fórmula. Sin sombras proyectadas: para aparatos modestos.
 // toy_shadow.fmat es la misma luz con las sombras del motor; si cambia una, cambia la otra.
+// Con "toon" la luz tiene dos tonos y un borde limpio, como un dibujo: así van los personajes.
 material {
   name: "Toy",
   shading_model: unlit,
-  features: [textured, cutout, sway],
+  features: [textured, cutout, sway, toon],
   parameters: [
     { name: "color", type: vec4, default: [1.0, 1.0, 1.0, 1.0] },
     { name: "glow", type: float, default: 0.0 },
@@ -39,6 +40,7 @@ fragment {
     vec3 n = GetWorldNormal();
     vec3 light = mix(vec3(0.52, 0.47, 0.50), vec3(0.62, 0.70, 0.86), n.y * 0.5 + 0.5)
         + vec3(0.78, 0.70, 0.56) * max(dot(n, vec3(0.483, 0.743, -0.464)), 0.0);
+    if (feature_toon) light = mix(vec3(0.84, 0.69, 0.80), vec3(1.16, 1.11, 1.05), smoothstep(0.0, 0.07, dot(n, vec3(0.483, 0.743, -0.464))));
     material.base_color = vec4(c.rgb * mix(light, vec3(1.35), material_params.glow), c.a);
   }
 }

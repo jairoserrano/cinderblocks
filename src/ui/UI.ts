@@ -149,7 +149,7 @@ export function createUI(root: HTMLElement, cb: UICallbacks): IUI & { keys: Buil
   const bar = h('div', { class: 'ib-bar-fill' });
   const barWrap = h('div', { class: 'ib-bar', role: 'progressbar', 'aria-label': 'Cargando', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 0 }, bar);
   const loading = h('div', { class: 'ib-loading' },
-    icon(LOGO, 'ib-loading-logo'), h('h1', { text: 'Iriblocks' }), barWrap, h('p', { text: 'Armando la isla, bloque por bloque…' }));
+    icon(LOGO, 'ib-loading-logo'), h('h1', { text: 'Cinderblocks' }), barWrap, h('p', { text: 'Armando la isla, bloque por bloque…' }));
 
   // ---------- Creador: nombre ----------
   const nameMsg = h('p', { class: 'ib-name-msg', id: 'ib-name-msg', 'aria-live': 'polite', text: HINT });
@@ -339,7 +339,7 @@ export function createUI(root: HTMLElement, cb: UICallbacks): IUI & { keys: Buil
   const creator = h('div', { class: 'ib-creator', hidden: true },
     preview, stage,
     h('div', { class: 'ib-top' },
-      h('div', { class: 'ib-brand' }, icon(LOGO, 'ib-brand-logo'), h('span', { text: 'Iriblocks' })),
+      h('div', { class: 'ib-brand' }, icon(LOGO, 'ib-brand-logo'), h('span', { text: 'Cinderblocks' })),
       h('button', { class: 'ib-btn', type: 'button', onclick: () => { click(); renderSaved(); openDialog(savedDlg); } }, icon(ICON.people), h('span', { text: 'Mis personajes' }))),
     h('p', { class: 'ib-turn', 'aria-hidden': 'true' }, icon(ICON.turn), 'Arrastra para girar'),
     h('section', { class: 'ib-panel', 'aria-label': 'Crea tu personaje' },

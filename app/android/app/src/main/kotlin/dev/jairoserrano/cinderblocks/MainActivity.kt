@@ -1,4 +1,4 @@
-package com.iriblocks.iriblocks
+package dev.jairoserrano.cinderblocks
 
 import android.app.UiModeManager
 import android.content.res.Configuration

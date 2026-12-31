@@ -1,9 +1,9 @@
 import 'package:flutter/widgets.dart';
-import 'package:iriblocks_core/iriblocks_core.dart';
+import 'package:cinderblocks_core/cinderblocks_core.dart';
 
 import 'input_mode.dart';
 
-export 'package:iriblocks_core/build/tool.dart';
+export 'package:cinderblocks_core/build/tool.dart';
 
 enum GameMode { creator, intro, play }
 

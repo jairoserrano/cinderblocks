@@ -33,7 +33,7 @@ static void my_application_activate(GApplication* application) {
   // gtk_header_bar_set_show_close_button(header_bar, TRUE);
   // gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
 
-  gtk_window_set_title(window, "iriblocks");
+  gtk_window_set_title(window, "Cinderblocks");
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   // El motor 3D dibuja directamente con la GPU.

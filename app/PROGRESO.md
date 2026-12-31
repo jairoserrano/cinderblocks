@@ -10,11 +10,14 @@ sentarse, música, ambiente, pasos, efectos y guardado (también el último punt
   Se pasa con teclado (calidad alta), con mando de tele (`TV=1`, baja) y con pantalla de teléfono (`PANTALLA=800x360`, media).
 
       flutter build windows --profile -t dev/juego.dart
-      VISOR_OUT=<carpeta> CALIDAD=low TV=1 build/windows/x64/runner/Profile/iriblocks.exe
+      VISOR_OUT=<carpeta> CALIDAD=low TV=1 build/windows/x64/runner/Profile/cinderblocks.exe
 
   La partida de la prueba va en memoria: no toca la guardada.
+- Personajes anime (desde la `v0.2`): las cuatro partidas automáticas pasan en calidad alta, media y baja, y se han revisado con `dev/personajes.dart` peinados, faldas, sombreros, gafas y espalda, de pie, corriendo, saltando, sentados y acostados.
+  La versión anterior a este cambio es la etiqueta `v0.1`.
 
 ## Sin comprobar
+- Velocidad y memoria en la tele con los personajes anime: lo medido abajo es de la `v0.1`.
 - En la tele: que todo el juego se maneje bien con su control (ya se ha jugado y va fluido, ver «Medido»).
 - Mando de juego con un mando real, en cualquier plataforma. Sonido: se comprueba que suena y se mide (volumen, afinación, repetición sin costura), pero nadie lo ha escuchado.
 - Un teléfono de verdad. Linux, macOS e iOS no se han compilado: hacen falta esos sistemas (iPhone y Mac necesitan un Mac).
@@ -25,6 +28,12 @@ sentarse, música, ambiente, pasos, efectos y guardado (también el último punt
 - 30-12, isla sola, plaza / casa:
 - Sombreador propio sin sombras a x1 con msaa: 60 / 61 fps. Con sombras: 23 / 29 a x1; 31 / 45 a x0.75. PBR sin sombras a x0.75: 36 / 45.
 - Por eso `Quality.low` (la de la tele) no lleva sombras proyectadas, solo manchas bajo los personajes.
+
+## Para las tiendas
+Nombre: Cinderblocks (antes Iriblocks). Identificador en todas: `dev.jairoserrano.cinderblocks`. Licencia MIT.
+- Android, comprobado en el `.aab`: nivel 36, 64 bits, bibliotecas alineadas a 16 KB, sin permiso de internet, icono adaptable y rótulo de tele.
+- Falta en Google Play: clave de publicación (`android/key.properties`), política de privacidad en una página web, capturas de teléfono y tele, textos, formularios de contenido y de público infantil, y subir `versionCode` en cada envío. Las cuentas personales nuevas necesitan una prueba cerrada con 12 personas durante 14 días.
+- App Store: iconos hechos; hace falta un Mac para compilar y probar.
 
 ## Falta
 1. Probar en la tele y ajustar.

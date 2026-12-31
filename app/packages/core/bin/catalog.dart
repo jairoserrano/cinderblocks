@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:iriblocks_core/iriblocks_core.dart';
+import 'package:cinderblocks_core/cinderblocks_core.dart';
 
 /// Escribe los catálogos en JSON para tools/content: así las herramientas no repiten ninguna lista.
 void main() => print(

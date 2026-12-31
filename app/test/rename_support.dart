@@ -1,10 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iriblocks/game/controls.dart';
-import 'package:iriblocks/game/hud.dart';
-import 'package:iriblocks/ui/creator.dart';
-import 'package:iriblocks/ui/widgets.dart';
-import 'package:iriblocks_core/iriblocks_core.dart';
+import 'package:cinderblocks/game/controls.dart';
+import 'package:cinderblocks/game/hud.dart';
+import 'package:cinderblocks/ui/creator.dart';
+import 'package:cinderblocks/ui/widgets.dart';
+import 'package:cinderblocks_core/cinderblocks_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _Actions implements GameActions {

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:iriblocks_core/iriblocks_core.dart';
+import 'package:cinderblocks_core/cinderblocks_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Guarda la partida en el aparato: como mucho una vez por segundo, y al salir.

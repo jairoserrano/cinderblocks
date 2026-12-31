@@ -5,7 +5,7 @@ import '../geom.dart';
 import 'look.dart';
 
 /// Partes articuladas; el orden es el de los tríos de [AvatarAnimator.joints].
-enum Joint { torso, head, armL, armR, legL, legR }
+enum Joint { torso, head, armL, armR, legL, legR, foreL, foreR, shinL, shinR }
 
 /// Movimiento del personaje como números: ángulos por articulación, sin saber cómo se dibuja.
 /// Todo se mezcla con suavizado, así que cambiar de estado a mitad de un gesto nunca da saltos.
@@ -16,6 +16,9 @@ class AvatarAnimator {
   }
 
   static const _tau = math.pi * 2;
+
+  /// Altura de la cadera de pie y sentada, en metros.
+  static const _hip = 0.767, _seat = 0.47;
   static double _length(Emote e) => switch (e) {
     Emote.wave => 2.4,
     Emote.dance => 4.8,
@@ -29,8 +32,11 @@ class AvatarAnimator {
   /// Cuerpo entero: altura, avance (acostada), cabeceo, giro y aplastamiento.
   double rootY = 0, rootZ = 0, rootPitch = 0, rootYaw = 0, squash = 0;
 
-  /// Capa (radianes), alas (radianes) y llama del cohete (0 = apagada).
-  double cape = 0.05, wings = 0, flame = 0;
+  /// Capa, melena y alas (radianes) y llama del cohete (0 = apagada).
+  double cape = 0.05, hair = 0, wings = 0, flame = 0;
+
+  /// Lo que se abren las piernas hacia delante o hacia atrás (radianes): la falda se ensancha con ellas.
+  double get stride => math.max(joints[Joint.legL.index * 3].abs(), joints[Joint.legR.index * 3].abs());
   bool eyesClosed = false;
 
   /// Cuánto de sentada y de acostada, 0..1.
@@ -111,9 +117,9 @@ class AvatarAnimator {
     _y += (_goalY - _y) * k;
     squash += (_goalSquash - squash) * k;
     rootYaw += (_goalYaw - rootYaw) * k;
-    // Sentada, la cadera (0,6) baja a 0,5. Acostada, gira boca arriba y se centra en el origen.
-    rootY = _y - 0.1 * sit + 0.19 * lie;
-    rootZ = 0.9 * lie;
+    // Sentada, la cadera baja a la altura del asiento. Acostada, gira boca arriba y se centra en el origen.
+    rootY = _y - (_hip - _seat) * sit + 0.15 * lie;
+    rootZ = 0.87 * lie;
     rootPitch = -math.pi / 2 * lie;
     _back(dt);
     _blink(dt);
@@ -140,11 +146,17 @@ class AvatarAnimator {
     final legs = move * (0.62 + 0.30 * run), arms = move * (0.55 + 0.5 * run);
     _set(Joint.legL, swing * legs, 0, 0);
     _set(Joint.legR, -swing * legs, 0, 0);
-    _set(Joint.armL, -swing * arms - run * 0.25, 0, 0.07 + idle * 0.02 * breath + run * 0.10);
-    _set(Joint.armR, swing * arms - run * 0.25, 0, -0.07 - idle * 0.02 * breath - run * 0.10);
+    // La rodilla se dobla mientras la pierna vuelve hacia delante, y el codo más cuanto más corre.
+    final pass = math.cos(_phase), knee = move * (0.75 + 0.75 * run);
+    _set(Joint.shinL, 0.06 * move + knee * math.max(0, -pass), 0, 0);
+    _set(Joint.shinR, 0.06 * move + knee * math.max(0, pass), 0, 0);
+    _set(Joint.armL, -swing * arms - run * 0.10, 0, 0.17 + idle * 0.02 * breath + run * 0.06);
+    _set(Joint.armR, swing * arms - run * 0.10, 0, -0.17 - idle * 0.02 * breath - run * 0.06);
+    _set(Joint.foreL, -0.16 - move * 0.22 - run * 0.95, 0, -0.06);
+    _set(Joint.foreR, -0.16 - move * 0.22 - run * 0.95, 0, 0.06);
     _set(Joint.torso, move * 0.04 + run * 0.14, swing * 0.07 * move, math.sin(t * 0.9) * 0.012 * idle);
     _set(Joint.head, -run * 0.10 + breath * 0.018 * idle, math.sin(t * 0.55) * 0.12 * idle - swing * 0.05 * move, math.sin(t * 0.8) * 0.03 * idle);
-    _goalY = math.cos(_phase).abs() * (0.035 + 0.05 * run) * move - (1 - math.cos(swing * legs)) * 0.30;
+    _goalY = math.cos(_phase).abs() * (0.035 + 0.05 * run) * move - (1 - math.cos(swing * legs)) * 0.42;
     _goalYaw = 0;
     _goalSquash = breath * 0.006 * idle - _land * 0.16;
     if (_air <= 0.01) return;
@@ -152,6 +164,10 @@ class AvatarAnimator {
     final k = _air, r = (_vy / 5).clamp(-1.0, 1.0) * 0.5 + 0.5, f = 1 - r, flap = math.sin(t * 17) * 0.16 * f;
     _mix(Joint.legL, k, -0.75 * r - 0.18 * f, 0, 0.05);
     _mix(Joint.legR, k, 0.42 * r + 0.28 * f, 0, -0.05);
+    _mix(Joint.shinL, k, 1.05 * r + 0.35 * f, 0, 0);
+    _mix(Joint.shinR, k, 0.55 * r + 0.45 * f, 0, 0);
+    _mix(Joint.foreL, k, -0.30 * r - 0.15 * f, 0, 0);
+    _mix(Joint.foreR, k, -0.60 * r - 0.15 * f, 0, 0);
     _mix(Joint.armL, k, -0.35 * r, 0, 2.35 * r + (1.65 + flap) * f);
     _mix(Joint.armR, k, 0.45 * r, 0, -0.55 * r - (1.65 + flap) * f);
     _mix(Joint.torso, k, 0.08 * r + 0.05 * f, 0, 0);
@@ -164,10 +180,16 @@ class AvatarAnimator {
     final t = _time, b = math.sin(t * 1.9);
     if (sit > 0.002) {
       final kick = 0.05 * math.sin(t * 2.3);
-      _mix(Joint.legL, sit, -1.52 + kick, 0, 0.09);
-      _mix(Joint.legR, sit, -1.52 - kick, 0, -0.09);
-      _mix(Joint.armL, sit, -0.62, 0, 0.10);
-      if (_emote != Emote.wave) _mix(Joint.armR, sit, -0.62, 0, -0.10);
+      _mix(Joint.legL, sit, -1.52, 0, 0.09);
+      _mix(Joint.legR, sit, -1.52, 0, -0.09);
+      _mix(Joint.shinL, sit, 1.46 + kick, 0, 0);
+      _mix(Joint.shinR, sit, 1.46 - kick, 0, 0);
+      _mix(Joint.armL, sit, -0.42, 0, 0.12);
+      _mix(Joint.foreL, sit, -0.80, 0, -0.30);
+      if (_emote != Emote.wave) {
+        _mix(Joint.armR, sit, -0.42, 0, -0.12);
+        _mix(Joint.foreR, sit, -0.80, 0, 0.30);
+      }
       _mix(Joint.torso, sit, -0.06 + b * 0.008, 0, 0);
       _mix(Joint.head, sit, 0.05 + b * 0.015, math.sin(t * 0.5) * 0.22, math.sin(t * 0.7) * 0.04);
       _goalY *= 1 - sit;
@@ -175,6 +197,10 @@ class AvatarAnimator {
     if (lie > 0.002) {
       _mix(Joint.legL, lie, 0, 0, 0.06);
       _mix(Joint.legR, lie, 0, 0, -0.06);
+      _mix(Joint.shinL, lie, 0.04, 0, 0);
+      _mix(Joint.shinR, lie, 0.04, 0, 0);
+      _mix(Joint.foreL, lie, -0.12, 0, 0);
+      _mix(Joint.foreR, lie, -0.12, 0, 0);
       _mix(Joint.armL, lie, -0.12, 0, 0.16);
       _mix(Joint.armR, lie, -0.12, 0, -0.16);
       _mix(Joint.torso, lie, 0, 0, 0);
@@ -188,7 +214,8 @@ class AvatarAnimator {
     switch (e) {
       case Emote.wave:
         final k = math.min(1.0, math.min(t * 6, (_length(e) - t) * 5));
-        _mix(Joint.armR, k, -0.30, 0, -2.10 + math.sin(t * 11) * 0.30);
+        _mix(Joint.armR, k, -0.20, 0, -1.95 + math.sin(t * 11) * 0.10);
+        _mix(Joint.foreR, k, -0.10, 0, -0.55 + math.sin(t * 11) * 0.42);
         _mix(Joint.head, k, 0, 0, 0.12);
         _goal[Joint.torso.index * 3 + 2] += 0.05 * k;
       case Emote.dance:
@@ -199,12 +226,18 @@ class AvatarAnimator {
           final f = math.sin(b * 2) * 0.35;
           _set(Joint.armL, -0.3, 0, 2.35 + f);
           _set(Joint.armR, -0.3, 0, -2.35 + f);
+          _set(Joint.foreL, 0, 0, 0.5);
+          _set(Joint.foreR, 0, 0, -0.5);
         } else {
-          _set(Joint.armL, -1.15 + s * 0.75, 0, 0.22);
-          _set(Joint.armR, -1.15 - s * 0.75, 0, -0.22);
+          _set(Joint.armL, -0.55 + s * 0.65, 0, 0.30);
+          _set(Joint.armR, -0.55 - s * 0.65, 0, -0.30);
+          _set(Joint.foreL, -1.35, 0, 0);
+          _set(Joint.foreR, -1.35, 0, 0);
         }
         _set(Joint.legL, math.max(0, s) * -0.65, 0, 0.10);
         _set(Joint.legR, math.max(0, -s) * -0.65, 0, -0.10);
+        _set(Joint.shinL, math.max(0, s) * 1.05, 0, 0);
+        _set(Joint.shinR, math.max(0, -s) * 1.05, 0, 0);
         _goalY = hop * 0.07;
         _goalSquash = -(1 - hop) * 0.04;
         if (second) _goalYaw = math.sin(b * 0.5) * 0.5;
@@ -217,11 +250,15 @@ class AvatarAnimator {
             : 0.0;
         _set(Joint.armL, 0, 0, 0.3 + h * 2.3);
         _set(Joint.armR, 0, 0, -0.3 - h * 2.3);
-        _set(Joint.legL, -0.15 * h, 0, 0.42 * h);
-        _set(Joint.legR, -0.15 * h, 0, -0.42 * h);
+        _set(Joint.legL, -0.15 * h - 0.62 * crouch, 0, 0.42 * h);
+        _set(Joint.legR, -0.15 * h - 0.62 * crouch, 0, -0.42 * h);
+        _set(Joint.shinL, 0.25 * h + 1.22 * crouch, 0, 0);
+        _set(Joint.shinR, 0.25 * h + 1.22 * crouch, 0, 0);
+        _set(Joint.foreL, -0.5 * crouch, 0, 0);
+        _set(Joint.foreR, -0.5 * crouch, 0, 0);
         _set(Joint.head, -0.15 * h, 0, 0);
-        _goalY = h * 0.6;
-        _goalSquash = h * 0.05 - crouch * 0.16;
+        _goalY = h * 0.6 - crouch * 0.14;
+        _goalSquash = h * 0.05 - crouch * 0.04;
       case Emote.spin:
         final x = ((t - 0.05) / (_length(e) - 0.2)).clamp(0.0, 1.0), u = x * x * x * (x * (x * 6 - 15) + 10);
         final k = math.sin(math.min(1, t / _length(e)) * math.pi);
@@ -229,6 +266,8 @@ class AvatarAnimator {
         _set(Joint.armR, 0, 0, -0.1 - 1.4 * k);
         _set(Joint.legR, -0.6 * k, 0, 0);
         _set(Joint.legL, 0, 0, 0);
+        _set(Joint.shinR, 1.1 * k, 0, 0);
+        _set(Joint.shinL, 0, 0, 0);
         _set(Joint.head, 0, 0.2 * k, 0);
         _goalYaw = u * _tau;
         _goalY = k * 0.05;
@@ -239,6 +278,8 @@ class AvatarAnimator {
     final t = _time, fast = math.min(1.0, _speed / 8), falling = _air * (-_vy / 8).clamp(0.0, 1.0);
     final goal = 0.04 + fast * 0.75 + falling * 0.8 + math.sin(t * (2 + fast * 9)) * (0.025 + fast * 0.06) * (1 - sit) - sit * 0.02;
     cape = damp(cape, goal, 7, dt);
+    final flow = fast * 0.26 + falling * 0.45 + math.sin(t * (1.4 + fast * 8)) * (0.012 + fast * 0.05) * (1 - lie);
+    hair = damp(hair, flow * (1 - sit * 0.5) * (1 - lie), 6, dt);
     wings = math.sin(t * (2 + fast * 4 + _air * 14)) * (0.10 + 0.08 * fast + 0.35 * _air) + 0.10;
     final k = math.max(_air, fast * 0.7);
     flame = k > 0.05 ? k * (1 + math.sin(t * 43) * 0.18 + math.sin(t * 71) * 0.12) : 0;

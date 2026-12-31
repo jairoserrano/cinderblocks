@@ -1,11 +1,11 @@
 {
-    "name": "iriblocks",
-    "short_name": "iriblocks",
+    "name": "Cinderblocks",
+    "short_name": "Cinderblocks",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "Iriblocks: una isla de bloques para explorar, construir y decorar.",
+    "description": "Cinderblocks: una isla de bloques para explorar, construir y decorar.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

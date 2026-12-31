@@ -9,11 +9,13 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 /// Banco de pruebas: muestra una escena desde varios puntos, guarda una captura de cada uno y mide los frames.
 /// VISOR_OUT es la carpeta de salida; al terminar cierra la aplicación.
+/// LIENZO=1600x900 captura a ese tamaño aunque no quepa en la ventana.
 class Shot {
-  const Shot(this.name, this.eye, this.target, [this.before]);
+  const Shot(this.name, this.eye, this.target, [this.before, this.fov = 1]);
   final String name;
   final (double, double, double) eye, target;
   final void Function()? before;
+  final double fov;
 }
 
 final _dir = Platform.environment['VISOR_OUT'] ?? Directory.systemTemp.path;
@@ -36,6 +38,8 @@ Future<void> runViewer(Future<(Scene, void Function(double), List<Shot>)> Functi
     exit(1);
   }
 }
+
+final _canvas = Platform.environment['LIENZO']?.split('x').map(double.parse).toList();
 
 class _Viewer extends StatefulWidget {
   const _Viewer(this.scene, this.tick, this.shots);
@@ -79,19 +83,26 @@ class _ViewerState extends State<_Viewer> {
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.ltr,
-    child: RepaintBoundary(
-      key: _key,
-      child: SceneView(
-        widget.scene,
-        onTick: (e, _) {
-          final t = e.inMicroseconds / 1e6;
-          widget.tick((t - _last).clamp(0, 0.1));
-          _last = t;
-        },
-        cameraBuilder: (_) => PerspectiveCamera(
-          fovRadiansY: 1,
-          position: vm.Vector3(_now.eye.$1, _now.eye.$2, _now.eye.$3),
-          target: vm.Vector3(_now.target.$1, _now.target.$2, _now.target.$3),
+    child: OverflowBox(
+      alignment: Alignment.topLeft,
+      minWidth: _canvas?[0],
+      maxWidth: _canvas?[0],
+      minHeight: _canvas?[1],
+      maxHeight: _canvas?[1],
+      child: RepaintBoundary(
+        key: _key,
+        child: SceneView(
+          widget.scene,
+          onTick: (e, _) {
+            final t = e.inMicroseconds / 1e6;
+            widget.tick((t - _last).clamp(0, 0.1));
+            _last = t;
+          },
+          cameraBuilder: (_) => PerspectiveCamera(
+            fovRadiansY: _now.fov,
+            position: vm.Vector3(_now.eye.$1, _now.eye.$2, _now.eye.$3),
+            target: vm.Vector3(_now.target.$1, _now.target.$2, _now.target.$3),
+          ),
         ),
       ),
     ),

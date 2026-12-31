@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:material_ui/material_ui.dart';
 
-import 'package:iriblocks_core/iriblocks_core.dart' show Emote;
+import 'package:cinderblocks_core/cinderblocks_core.dart' show Emote;
 
 import '../game/hud.dart';
 import '../game/input_mode.dart';

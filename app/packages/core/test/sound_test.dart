@@ -3,8 +3,8 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:iriblocks_core/iriblocks_core.dart';
-import 'package:iriblocks_core/sound/wav.dart';
+import 'package:cinderblocks_core/cinderblocks_core.dart';
+import 'package:cinderblocks_core/sound/wav.dart';
 import 'package:test/test.dart';
 
 double _peak(List<double> v) => v.fold(0, (m, x) => math.max(m, x.abs()));
