@@ -143,6 +143,9 @@ class AvatarView extends Visual {
     );
   }
 
+  /// Cuelga algo de una articulación: se mueve con ella.
+  void attach(Joint j, Node n) => _parts[j]!.add(n);
+
   /// Coloca al personaje en el mundo.
   void place(double x, double y, double z, double yaw) {
     node.localTransform = _place

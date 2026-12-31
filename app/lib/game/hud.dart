@@ -5,7 +5,7 @@ import 'input_mode.dart';
 
 export 'package:cinderblocks_core/build/tool.dart';
 
-enum GameMode { creator, intro, play }
+enum GameMode { creator, intro, play, shop }
 
 @immutable
 class BuildView {
@@ -30,6 +30,17 @@ class Waypoint {
   final int distance;
 }
 
+/// Un gatito en el álbum. [seen] = ya se le ha visto, aunque aún no sea amigo.
+typedef KittenCard = ({Kitten kitten, bool friend, bool seen, bool beside});
+
+typedef Gear = ({bool sword, bool any, bool shown});
+
+/// Lo que se ve en la tienda: el saludo, los packs y el que se está probando.
+typedef Shelf = ({String hello, List<Pack> packs, Pack? trying});
+
+/// Un sitio al que viajar desde el menú; [id] null = el pueblo.
+typedef Trip = ({WorldId? id, String name, int wins, bool here});
+
 /// Todo lo que la interfaz muestra de la partida. El juego escribe solo cuando algo cambia, así que ningún widget
 /// se reconstruye en cada frame. La interfaz nunca toca el núcleo: lee de aquí y actúa por [GameActions].
 class HudModel {
@@ -48,6 +59,11 @@ class HudModel {
   /// Personajes guardados en el creador.
   final wardrobe = ValueNotifier<List<AvatarLook>>(const []);
   final stars = ValueNotifier((taken: 0, total: 0));
+
+  /// Monedas en el bolsillo, packs comprados y tienda abierta (o null).
+  final coins = ValueNotifier(0);
+  final owned = ValueNotifier<Set<String>>(const {});
+  final shop = ValueNotifier<Shelf?>(null);
   final quest = ValueNotifier<QuestView?>(null);
   final quests = ValueNotifier<List<QuestView>>(const []);
   final unlocked = ValueNotifier<Set<String>>(const {});
@@ -57,6 +73,28 @@ class HudModel {
   final waypoint = ValueNotifier<Waypoint?>(null);
   final dialogue = ValueNotifier<DialogueNode?>(null);
   final intro = ValueNotifier<IntroCard?>(null);
+
+  /// Marcador del mundo en el que se está, o null en el pueblo.
+  final adventure = ValueNotifier<AdventureHud?>(null);
+
+  /// Marcador de la batalla, o null.
+  final battle = ValueNotifier<BattleHud?>(null);
+
+  /// Marcador del minijuego en marcha, o null.
+  final game = ValueNotifier<GameHud?>(null);
+
+  /// Lo que se lleva puesto: si hay espada, si hay algo y si va a la vista.
+  final gear = ValueNotifier<Gear>((sword: false, any: false, shown: true));
+
+  /// Sube uno en cada viaje por un portal: la pantalla destella.
+  final flash = ValueNotifier(0);
+
+  /// Vacíos hasta que empieza la aventura.
+  final album = ValueNotifier<List<KittenCard>>(const []);
+  final trips = ValueNotifier<List<Trip>>(const []);
+
+  /// Con quién se juega en la misma red.
+  final together = ValueNotifier(const TogetherView());
 
   /// null = fuera del modo construcción.
   final build = ValueNotifier<BuildView?>(null);
@@ -70,6 +108,27 @@ class HudModel {
 
   /// Avisos breves, en orden de llegada. La interfaz los muestra y los descarta.
   final toasts = ToastQueue();
+}
+
+/// Una isla abierta en la misma red.
+typedef FoundIsland = ({String key, String name, int players, bool full, bool sameVersion});
+
+/// Otra persona en la isla. [place] = el mundo en el que anda, o null en el pueblo.
+typedef Mate = ({int id, String name, String? place});
+
+enum LanPhase { off, searching, joining, hosting, visiting }
+
+/// Jugar juntos: en qué se está, qué islas hay y quién está. [host] = de quién es la isla que se visita; [note] = lo último que pasó.
+class TogetherView {
+  const TogetherView({this.phase = LanPhase.off, this.islands = const [], this.mates = const [], this.host, this.note, this.canBuild = true});
+  final LanPhase phase;
+  final List<FoundIsland> islands;
+  final List<Mate> mates;
+  final String? host, note;
+
+  /// Si las visitas pueden construir.
+  final bool canBuild;
+  bool get active => phase == LanPhase.hosting || phase == LanPhase.visiting;
 }
 
 /// Aviso sin estado: quien escucha recibe cada valor una vez.
@@ -115,17 +174,56 @@ abstract interface class GameActions {
   void openCreator();
   void emote(Emote e);
 
+  // Tienda
+  void tryOn(Pack pack);
+
+  /// Compra lo que se está probando y se lo queda puesto.
+  void buyPack();
+
+  /// Sale con lo que se está probando, que ya es suyo.
+  void wearPack();
+  void closeShop();
+
   // Partida
   /// Hay un menú de la interfaz encima: el juego se detiene y los mandos pasan a la interfaz.
   void setPaused(bool paused);
   void interact();
+
+  /// Un tajo con la espada.
+  void swing();
+
+  /// Lleva la espada, el escudo y la armadura a la vista o guardados.
+  void showGear(bool on);
   void answer(int option);
   void nextIntro();
   void skipIntro();
   void replayIntro();
+
+  /// Quién acompaña; null = nadie.
+  void pickKitten(KittenId? id);
+
+  /// Va a un mundo ya visitado; null = al pueblo.
+  void travel(WorldId? id);
   void setMuted(bool muted);
   void setMusic(bool on);
   void click();
+
+  // Jugar juntos, en la misma red
+  /// Si este aparato puede.
+  bool get canPlayTogether;
+
+  /// Busca islas abiertas mientras se mira la lista.
+  void searchIslands(bool on);
+  void openIsland();
+  void joinIsland(String key);
+
+  /// Cierra la isla propia o vuelve de la ajena.
+  void leaveIsland();
+
+  /// Aparece al lado de esa persona.
+  void goTo(int mate);
+  void expel(int mate);
+  void letBuild(bool on);
 
   // Construcción
   void setBuilding(bool on);

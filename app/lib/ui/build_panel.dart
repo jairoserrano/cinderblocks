@@ -138,7 +138,7 @@ class BuildBar extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
     child: Text(switch (mode) {
       InputMode.remote => 'Flechas: mover   ·   OK: ${view.tool is RemoveTool ? 'quitar' : 'poner'}   ·   Volver: piezas',
-      InputMode.gamepad => 'RT: poner   ·   LT: quitar   ·   LB / RB: pieza   ·   ↑: todas   ·   B: terminar',
+      InputMode.gamepad => 'RT o X: poner   ·   LT: quitar   ·   ↓: borrador   ·   LB / RB: pieza   ·   ↑: todas   ·   B: terminar',
       InputMode.touch => 'Toca donde quieras poner la pieza',
       InputMode.keyboard => 'Clic: poner   ·   Clic derecho: quitar   ·   R: girar   ·   I: piezas   ·   B: terminar',
     }, style: IriTheme.text.copyWith(fontSize: 14)),
@@ -197,7 +197,9 @@ class _PalettePanelState extends State<PalettePanel> {
             (_Page.furniture, Icons.chair_rounded, 'Muebles'),
             (_Page.houses, Icons.home_rounded, 'Casas'),
           ])
-            IriButton(autofocus: p == _page, selected: p == _page, onPressed: () => setState(() => _page = p), child: Tagged(icon, label)),
+            // De visita no se cambia la casa entera de nadie.
+            if (p != _Page.houses || _ui.hud.together.value.phase != LanPhase.visiting)
+              IriButton(autofocus: p == _page, selected: p == _page, onPressed: () => setState(() => _page = p), child: Tagged(icon, label)),
           _tool(Icons.delete_outline_rounded, 'Quitar', () => _pick(const RemoveTool())),
           _tool(Icons.rotate_90_degrees_cw_rounded, 'Girar pieza', () => _then(_ui.actions.rotatePiece)),
           if (_ui.controls.mode.value == InputMode.remote) _tool(Icons.threesixty_rounded, 'Girar vista', () => _then(_ui.actions.turnView)),
@@ -205,7 +207,7 @@ class _PalettePanelState extends State<PalettePanel> {
           _tool(Icons.check_rounded, 'Terminar', () => _then(() => _ui.actions.setBuilding(false))),
         ]),
         const SizedBox(height: 8),
-        ...switch (_page) {
+        ...switch (_page == _Page.houses && _ui.hud.together.value.phase == LanPhase.visiting ? _Page.blocks : _page) {
           _Page.blocks => _blockPage(),
           _Page.furniture => _furniturePage(),
           _Page.houses => _housePage(),

@@ -14,6 +14,7 @@ extension type const _Toy._(String name) implements FmatFeature {
 // Las combinaciones que el juego usa, escritas como constantes para que solo se compilen esos sombreadores.
 const _flat = FmatSource<_Toy>('assets/materials/toy.fmat'), _shadowed = FmatSource<_Toy>('assets/materials/toy_shadow.fmat');
 const _glass = FmatSource<_Toy>('assets/materials/glass.fmat'), _screen = FmatSource<_Toy>('assets/materials/screen.fmat');
+const _lava = FmatSource<_Toy>('assets/materials/lava.fmat'), _portal = FmatSource<_Toy>('assets/materials/portal.fmat');
 final _flatPlain = FmatMaterial.define(_flat);
 final _flatTextured = FmatMaterial.define(_flat, features: const {_Toy.textured});
 final _flatToon = FmatMaterial.define(_flat, features: const {_Toy.textured, _Toy.toon});
@@ -23,10 +24,14 @@ final _glassPlain = FmatMaterial.define(_glass);
 final _glassTextured = FmatMaterial.define(_glass, features: const {_Toy.textured});
 final _glassFlow = FmatMaterial.define(_glass, features: const {_Toy.flow});
 final _screenPlain = FmatMaterial.define(_screen);
+final _lavaPlain = FmatMaterial.define(_lava);
+final _portalPlain = FmatMaterial.define(_portal);
 final _shadowPlain = FmatMaterial.define(_shadowed);
 final _shadowTextured = FmatMaterial.define(_shadowed, features: const {_Toy.textured});
 final _shadowToon = FmatMaterial.define(_shadowed, features: const {_Toy.textured, _Toy.toon});
 final _shadowCutout = FmatMaterial.define(_shadowed, features: const {_Toy.textured, _Toy.cutout});
+final _flatPainted = FmatMaterial.define(_flat, features: const {_Toy.textured, _Toy.cutout, _Toy.toon});
+final _shadowPainted = FmatMaterial.define(_shadowed, features: const {_Toy.textured, _Toy.cutout, _Toy.toon});
 final _shadowSway = FmatMaterial.define(_shadowed, features: const {_Toy.sway});
 
 /// Único sitio donde se crean materiales. El aspecto y su coste se deciden aquí según [Quality]; el resto del juego pide
@@ -36,12 +41,14 @@ class Materials {
   final Quality quality;
   final bool _shadows;
   final _all = <FmatMaterial>[];
-  final _timed = <FmatMaterial>[];
+  final _timed = <FmatMaterial>[], _village = <FmatMaterial>[];
+  double _ash = 0;
   final _adopted = <Material, Material>{};
 
   /// Superficie mate. El color final es vértice × instancia × [color] × [map]. [glow] (0..1) la hace brillar sin luz.
   /// [cutout] recorta por alfa (sin orden de dibujo); [translucent] mezcla. [bend] mece lo alto con el viento.
-  Material matte({TextureSource? map, Vector4? color, double glow = 0, bool cutout = false, bool translucent = false, double bend = 0}) {
+  /// [village] = pierde el color con la ceniza ([ash]).
+  Material matte({TextureSource? map, Vector4? color, double glow = 0, bool cutout = false, bool translucent = false, double bend = 0, bool village = false}) {
     final m = FmatMaterial(
       translucent
           ? (map != null ? _glassTextured : _glassPlain)
@@ -53,6 +60,7 @@ class Materials {
           ? (_shadows ? _shadowSway : _flatSway)
           : (_shadows ? _shadowPlain : _flatPlain),
     );
+    if (village && !translucent) _village.add(m);
     if (color != null) m.parameters.setVec4('color', color);
     if (glow > 0) m.parameters.setFloat('glow', glow);
     if (map != null) m.parameters.setTextureSource('map', map);
@@ -64,15 +72,30 @@ class Materials {
     return m;
   }
 
-  /// Personajes: luz de dibujo animado, en dos tonos.
-  Material toon(TextureSource map) {
-    final m = FmatMaterial(_shadows ? _shadowToon : _flatToon)..parameters.setTextureSource('map', map);
+  /// Cuánta ceniza cubre el pueblo, 0..1.
+  set ash(double v) {
+    if ((v - _ash).abs() < 0.004) return;
+    _ash = v;
+    for (var i = 0; i < _village.length; i++) {
+      _village[i].parameters.setFloat('ash', v);
+    }
+  }
+
+  /// Personajes: luz de dibujo animado, en dos tonos. [cutout] recorta lo transparente del dibujo.
+  Material toon(TextureSource map, {bool cutout = false}) {
+    final m = FmatMaterial(cutout ? (_shadows ? _shadowPainted : _flatPainted) : (_shadows ? _shadowToon : _flatToon))..parameters.setTextureSource('map', map);
     _all.add(m);
     return m;
   }
 
   /// Agua en movimiento.
   Material flow(Vector4 color) => _moving(FmatMaterial(_glassFlow)..parameters.setVec4('color', color));
+
+  /// Lava en movimiento.
+  Material lava() => _moving(FmatMaterial(_lavaPlain));
+
+  /// El remolino de un portal; el color, en cada copia.
+  Material portal() => _moving(FmatMaterial(_portalPlain));
 
   /// Pantalla encendida: dibujos animados en la tele, un juego de bloques en el computador.
   Material screen({required bool computer}) => _moving(FmatMaterial(_screenPlain)..parameters.setFloat('computer', computer ? 1 : 0));

@@ -69,6 +69,9 @@ class AvatarLook {
   /// Se pone un traje completo sin cambiar de nombre ni de piel.
   AvatarLook wearing(AvatarLook skin) => skin.copyWith(name: name, skinColor: skinColor);
 
+  /// Se pone solo la ropa y los accesorios de [pack]: la cara y el peinado siguen siendo suyos.
+  AvatarLook dressed(AvatarLook pack) => pack.copyWith(name: name, skinColor: skinColor, face: face, hair: hair, hairColor: hairColor);
+
   Map<String, Object> toJson() => {
     'name': name,
     'skinColor': skinColor,

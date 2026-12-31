@@ -83,7 +83,7 @@ class Controls {
     const _Press('inventario', UiCommand.inventory): {'keyboard': _on(_key(PhysicalKeyboardKey.keyI)), 'gamepad': _on(GamepadControl.dpadUp)},
     const _Press('siguiente', UiCommand.nextSlot): {'gamepad': _on(GamepadControl.rightShoulder)},
     const _Press('anterior', UiCommand.previousSlot): {'gamepad': _on(GamepadControl.leftShoulder)},
-    const _Press('borrador', UiCommand.toggleRemove): {'keyboard': _on(_key(PhysicalKeyboardKey.keyX))},
+    const _Press('borrador', UiCommand.toggleRemove): {'keyboard': _on(_key(PhysicalKeyboardKey.keyX)), 'gamepad': _on(GamepadControl.dpadDown)},
     const _Press('menú arriba', UiCommand.up): {'gamepad': _on(GamepadControl.dpadUp)},
     const _Press('menú abajo', UiCommand.down): {'gamepad': _on(GamepadControl.dpadDown)},
     const _Press('menú izquierda', UiCommand.left): {'gamepad': _on(GamepadControl.dpadLeft)},

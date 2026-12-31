@@ -61,7 +61,8 @@ void main() {
       }
       expect(all.bounce, 0);
     });
-    final ray = Ray(), a = RayHit(), b = RayHit();
+    // Sin contar el agua, que no se choca pero sí se señala.
+    final ray = Ray(), a = RayHit()..liquids = false, b = RayHit();
     for (var i = 0; i < 600; i++) {
       final yaw = r.nextDouble() * tau, pitch = r.nextDouble() * 3 - 1.5;
       ray.set(

@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:material_ui/material_ui.dart';
 
@@ -5,14 +8,39 @@ import 'package:cinderblocks_core/cinderblocks_core.dart' show Emote;
 
 import '../game/hud.dart';
 import '../game/input_mode.dart';
+import 'adventure_panels.dart';
 import 'build_panel.dart';
 import 'creator.dart';
 import 'hud_layer.dart';
 import 'menus.dart';
+import 'shop.dart';
 import 'talk.dart';
+import 'together_panel.dart';
 import 'widgets.dart';
 
-enum _Open { none, pause, quests, palette, rename }
+enum _Open { none, pause, quests, palette, rename, kittens, travel, together }
+
+/// Destello blanco al cruzar un portal.
+class _Flash extends StatelessWidget {
+  const _Flash({required this.count});
+  final ValueListenable<int> count;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: ValueListenableBuilder(
+      valueListenable: count,
+      builder: (_, n, _) => n == 0
+          ? const SizedBox.shrink()
+          : TweenAnimationBuilder(
+              key: ValueKey(n),
+              tween: Tween(begin: 1.0, end: 0.0),
+              duration: const Duration(milliseconds: 750),
+              curve: Curves.easeInQuad,
+              builder: (_, k, _) => k <= 0 ? const SizedBox.shrink() : ColoredBox(color: Color.fromRGBO(255, 252, 244, k)),
+            ),
+    ),
+  );
+}
 
 /// Toda la interfaz: decide qué ventana se ve según el modo de la partida y reparte las órdenes de teclado y mando.
 class GameUi extends StatefulWidget {
@@ -64,8 +92,11 @@ class _GameUiState extends State<GameUi> {
     switch (_hud.mode.value) {
       case GameMode.intro:
         _ui.actions.skipIntro();
+      case GameMode.shop:
+        _ui.actions.closeShop();
       case GameMode.play when _hud.dialogue.value != null:
-        if (_hud.dialogue.value!.options.isEmpty) _ui.actions.answer(0);
+        // La última respuesta es siempre la de irse o seguir.
+        _ui.actions.answer(math.max(0, _hud.dialogue.value!.options.length - 1));
       case GameMode.play when _hud.build.value != null:
         // El control de la tele no tiene más botones: aquí están todas las herramientas.
         _ui.controls.oneButton ? _show(_Open.palette) : _ui.actions.setBuilding(false);
@@ -127,13 +158,14 @@ class _GameUiState extends State<GameUi> {
       canPop: false,
       onPopInvokedWithResult: (_, _) => _back(system: true),
       child: ListenableBuilder(
-        listenable: Listenable.merge([_hud.mode, _hud.dialogue, _hud.intro]),
+        listenable: Listenable.merge([_hud.mode, _hud.dialogue, _hud.intro, _hud.shop]),
         builder: (_, _) => Stack(
           fit: StackFit.expand,
           children: [
             _inside(margin, _under()),
             if (_open != _Open.none) const ModalBarrier(color: Color(0x662A2150), dismissible: false),
             if (_window() case final window?) _inside(margin, window),
+            _Flash(count: _hud.flash),
           ],
         ),
       ),
@@ -153,6 +185,10 @@ class _GameUiState extends State<GameUi> {
       final card? => IntroView(card: card),
       _ => const SizedBox.shrink(),
     },
+    GameMode.shop => switch (_hud.shop.value) {
+      final shelf? => ShopView(shelf: shelf),
+      _ => const SizedBox.shrink(),
+    },
     GameMode.play => switch (_hud.dialogue.value) {
       final node? => DialogueView(node: node),
       _ => ExcludeFocus(
@@ -164,9 +200,19 @@ class _GameUiState extends State<GameUi> {
 
   Widget? _window() => switch (_open) {
     _Open.none => null,
-    _Open.pause => PausePanel(onClose: _close, onQuests: () => _show(_Open.quests), onRename: () => _show(_Open.rename)),
+    _Open.pause => PausePanel(
+      onClose: _close,
+      onQuests: () => _show(_Open.quests),
+      onRename: () => _show(_Open.rename),
+      onKittens: () => _show(_Open.kittens),
+      onTravel: () => _show(_Open.travel),
+      onTogether: () => _show(_Open.together),
+    ),
     _Open.quests => QuestsPanel(onClose: _close),
     _Open.palette => PalettePanel(belt: _belt, onClose: _close),
     _Open.rename => RenameView(onClose: _close),
+    _Open.kittens => KittensPanel(onClose: _close),
+    _Open.travel => TravelPanel(onClose: _close),
+    _Open.together => TogetherPanel(onClose: _close),
   };
 }

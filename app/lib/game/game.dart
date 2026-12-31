@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:cinderblocks_core/cinderblocks_core.dart';
 
+import '../scene/adventure/adventure_view.dart';
 import '../scene/avatar/avatar_models.dart';
 import '../scene/avatar/avatar_view.dart';
 import '../scene/build/build_preview.dart';
@@ -15,6 +16,7 @@ import '../scene/furniture/furniture_models.dart';
 import '../scene/furniture/furniture_view.dart';
 import '../scene/labels.dart';
 import '../scene/materials.dart';
+import '../scene/people/peers_view.dart';
 import '../scene/people/people_view.dart';
 import '../scene/quality.dart';
 import '../scene/visual.dart';
@@ -24,12 +26,15 @@ import '../scene/world/world_view.dart';
 import 'build_mode.dart';
 import 'controls.dart';
 import 'hud.dart';
+import 'input_mode.dart';
+import 'lan.dart';
 import 'saves.dart';
 import 'sound.dart';
+import 'together.dart';
 
 /// La partida: une las reglas (núcleo), lo que se ve (scene) y lo que se pulsa (controles).
 /// No dibuja ni decide reglas; solo pone cada cosa en marcha en el orden correcto.
-class Game implements GameActions {
+class Game implements GameActions, TogetherGame {
   Game({required this.quality, required this.controls, this.volume = 0.5}) {
     controls.keys.listen(_onKey);
     controls.taps.listen(_onTap);
@@ -53,9 +58,12 @@ class Game implements GameActions {
   final _facing = Facing();
   late final WorldSim world;
   late final Story story;
+  late final Adventure adventure;
   late final Builder builder;
   late final BuildMode build;
+  late final Together together;
   late final Obstacle _space, _sight;
+  late final AdventureView _worlds;
   late final WorldView _island;
   late final AvatarView _hero;
   late final BlobShadows? _shadows;
@@ -68,11 +76,15 @@ class Game implements GameActions {
   /// Todo lo que se dibuja, en orden de actualización.
   final _visuals = <Visual>[];
   final _ray = Ray();
-  final _hit = RayHit();
+  final _hit = RayHit()..liquids = false;
   bool _ready = false, _paused = false, _introSeen = false, _started = false;
 
-  /// Vecino (Npc) o mueble (Placed) al alcance, o null.
+  /// Vecino (Npc), mueble (Placed) o algo de la aventura (reto, gatito, personaje, reliquia) al alcance, o null.
   Object? _reachable;
+
+  /// Quien lleva la charla en curso.
+  late Talker _talker = story;
+  Object? _place;
 
   /// Mueble donde está sentada y sitio al que vuelve al levantarse.
   ({int uid, Spot back})? _seated;
@@ -97,15 +109,37 @@ class Game implements GameActions {
       final island = Island.fromJson(jsonDecode(islandJson) as Map<String, Object?>);
       prefabs = Prefab.listFromJson(jsonDecode(prefabJson));
       world = WorldSim(island, events);
-      story = Story(events, heroName: () => hud.look.value.name, groundY: island.groundY, flag: island.checkpoints[1].flag, nearestStar: world.nearestStar);
+      story = Story(
+        events,
+        heroName: () => _ready ? _me.name : hud.look.value.name,
+        groundY: island.groundY,
+        flag: island.checkpoints[1].flag,
+        nearestStar: world.nearestStar,
+      );
       world.restoreStars(saved.stars);
       world.restorePlace(saved.place);
       voxels.load(saved.blocks);
       furniture.load(saved.furniture);
       story.load(saved.story);
-      _space = ObstacleSet([world, voxels, furniture, story]);
+      adventure = Adventure(
+        events,
+        villageY: island.groundY,
+        floorAt: _floorOfLot,
+        villageRespawn: () => world.respawn,
+        starsDone: () => world.collected == world.starsTotal,
+        zoneAt: island.zoneAt,
+        people: story.neighbors,
+        water: island.water,
+      )..load(saved.adventure);
+      _knowTwin();
+      adventure.market.load(saved.market);
+      hud.coins.value = adventure.market.purse;
+      hud.owned.value = {...adventure.market.owned};
+      _place = saved.place;
+      player.water = voxels;
+      _space = ObstacleSet([world, voxels, furniture, story, adventure]);
       // La cámara atraviesa los muebles: en una habitación llena no pararía de saltar.
-      _sight = ObstacleSet([world, voxels]);
+      _sight = ObstacleSet([world, voxels, adventure]);
 
       final materials = _materials = Materials(quality);
       _visuals.add(_island = await WorldView.load(scene, world, quality, materials));
@@ -116,14 +150,20 @@ class Game implements GameActions {
       hud.progress.value = 0.7;
       _hero = AvatarView(avatars, detail: quality.tier == QualityTier.low ? 0.75 : 1);
       await _hero.wear(hud.look.value);
-      _shadows = quality.shadowResolution > 0 ? null : BlobShadows(materials, 1 + story.neighbors.length);
+      _shadows = quality.shadowResolution > 0 ? null : BlobShadows(materials, 1 + story.neighbors.length + maxPlayers);
       final people = await PeopleView.load(story, avatars, materials, quality, _facing, _shadows, 1);
       final furnitureView = FurnitureView(furniture, models, materials, player.pos);
-      builder = Builder(world: world, voxels: voxels, furniture: furniture, people: story, player: player, events: events);
+      final crowd = ObstacleSet([story]);
+      builder = Builder(world: world, voxels: voxels, furniture: furniture, people: crowd, player: player, events: events);
+      together = Together(this, hud, builder, voxels, furniture);
+      crowd.parts.add(together.peers);
       final preview = BuildPreview(builder.plan, blockView, models, materials);
       build = BuildMode(builder, preview, voxels, furniture, player, follow, controls, hud, camera);
-      _visuals.addAll([_hero, blockView, furnitureView, people]);
-      scene.addAll([_hero.node, blockView.node, furnitureView.node, people.node, preview.node, if (_shadows != null) _shadows.node]);
+      _worlds = await AdventureView.load(adventure, _island, materials, quality, _facing, events, avatars)
+        ..hero = _hero;
+      final mates = PeersView(together.peers, avatars, materials, quality, _facing, _shadows, 1 + story.neighbors.length, _worlds.gearFor);
+      _visuals.addAll([_hero, blockView, furnitureView, people, _worlds, mates]);
+      scene.addAll([_hero.node, blockView.node, furnitureView.node, people.node, _worlds.node, mates.node, preview.node, if (_shadows != null) _shadows.node]);
       hud.progress.value = 0.85;
       await _drawName();
       await materials.ready();
@@ -131,6 +171,7 @@ class Game implements GameActions {
       events.listen(_onEvent);
       builder.reset();
       hud.stars.value = (taken: world.collected, total: world.starsTotal);
+      _setMood();
       _refreshStory();
       openCreator();
       _ready = true;
@@ -148,15 +189,47 @@ class Game implements GameActions {
   SaveData _collect() => SaveData(
     look: hud.look.value,
     wardrobe: hud.wardrobe.value,
-    blocks: voxels.serialize(),
-    furniture: furniture.serialize(),
+    blocks: together.blocks,
+    furniture: together.furniture,
     story: story.serialize(),
     stars: world.starsTaken,
-    place: world.place,
+    place: {...?world.place as Map<String, Object>?, ...?adventure.place as Map<String, Object>?},
+    adventure: adventure.serialize(),
+    market: adventure.market.serialize(),
     introSeen: _introSeen,
     muted: hud.muted.value,
     music: hud.music.value,
   );
+
+  /// Con quién se juega: su personaje o, cambiados los papeles, Stella.
+  AvatarLook get _me => adventure.swapped ? adventure.stella.look : hud.look.value;
+
+  /// Se viste a quien toca; en el creador, siempre al personaje propio.
+  void _dressHero(AvatarLook look) {
+    _hero.wear(look);
+    _drawName();
+  }
+
+  void _knowTwin() => adventure.twin
+    ..name = hud.look.value.name
+    ..look = hud.look.value;
+
+  /// Ropa nueva para quien juega ahora.
+  void _change(AvatarLook look) {
+    if (!adventure.swapped) return changeLook(look);
+    adventure.stella.look = look;
+    _hero.wear(look);
+    _saves.touch();
+  }
+
+  /// Primer hueco libre sobre el césped de la parcela.
+  double _floorOfLot(double x, double z) {
+    var y = Lot.y.toDouble();
+    while (y < Lot.y + 12 && voxels.valueAt(x.floor(), y.floor(), z.floor()) != 0) {
+      y++;
+    }
+    return y;
+  }
 
   /// Al perder el foco o cerrar.
   void suspend() {
@@ -179,14 +252,25 @@ class Game implements GameActions {
     if (!hud.drawn.value) scheduleMicrotask(() => hud.drawn.value = true);
     final dt = math.min(elapsed, 0.1);
     controls.update(dt);
+    together.update(dt);
     switch (hud.mode.value) {
       case GameMode.play:
-        if (_paused) return;
-        _tickPlay(dt);
+        // Con más gente la isla sigue viva detrás del menú, pero nada le pasa a quien está en él.
+        if (_paused && !together.active) return;
+        _paused ? _placeHero(0) : _tickPlay(dt);
       case GameMode.intro:
         _tickIntro(dt);
       case GameMode.creator:
-        _tickCreator(dt);
+        _tickPose(dt, world.island.showcase);
+      case GameMode.shop:
+        _tickPose(dt, _stall!.counter);
+    }
+    _worlds
+      ..worn = hud.mode.value != GameMode.creator && hud.mode.value != GameMode.shop
+      ..hands = !build.active;
+    if (adventure.heroEmote case final e?) {
+      _hero.animator.playEmote(e);
+      adventure.heroEmote = null;
     }
     _facing.look(camera.position, camera.target);
     for (var i = 0; i < _visuals.length; i++) {
@@ -195,7 +279,9 @@ class Game implements GameActions {
     _sound.update(dt, camera.position.x, camera.position.y, camera.position.z);
     if (_hero.animator.steps != _steps) {
       _steps = _hero.animator.steps;
-      if (hud.mode.value == GameMode.play) events.emit(Footstep(surfaceUnder(player.pos, world.island, voxels)));
+      if (hud.mode.value == GameMode.play && !player.swimming) {
+        events.emit(Footstep(adventure.surfaceUnder(player.pos) ?? surfaceUnder(player.pos, world.island, voxels)));
+      }
     }
   }
 
@@ -204,10 +290,21 @@ class Game implements GameActions {
     follow.rotate(controls.lookX, controls.lookY);
     if (controls.zoom != 1) follow.zoom(controls.zoom);
     // Con el mando de la tele hay un solo botón: junto a alguien o a un mueble, usa; si no, salta.
-    final use = controls.jump && controls.oneButton && !cursor && !_steering.moving && hud.prompt.value != null;
-    if (use) interact();
+    // En la batalla la bola manda, aunque se esté corriendo.
+    final fight = adventure.battle, ball = fight?.near != null;
+    final ride = switch (adventure.game) {
+      final Ride r => r,
+      _ => null,
+    };
+    final use = ride == null && controls.jump && controls.oneButton && !cursor && (ball || !_steering.moving && hud.prompt.value != null);
+    if (use) {
+      interact();
+      // Abrir la tienda deja de ser jugar: lo que queda de frame ya no toca.
+      if (hud.mode.value != GameMode.play) return;
+    }
     if (cursor && controls.jump) build.act();
-    final free = !talking && !cursor && !use;
+    if (ride != null && controls.jump && controls.oneButton && controls.right == 0 && controls.forward == 0) interact();
+    final free = !talking && !cursor && !use && ride == null;
     _steering.update(
       dt,
       free ? controls.right : 0,
@@ -224,15 +321,30 @@ class Game implements GameActions {
     world.update(dt, player.pos);
     furniture.update(dt);
     story.update(dt, player.pos);
+    adventure.update(dt, player);
+    if (adventure.scene case final s? when !talking && !build.active) return _playScene(s);
     if (_seated case (:final uid, back: _)) {
       final seat = furniture.seat(uid, player.pos);
       seat == null ? _standUp() : player.teleport(seat.spot.x, seat.spot.y, seat.spot.z, seat.spot.yaw);
+    } else if (ride != null) {
+      adventure.fly(dt, ride, player, controls.right, controls.forward);
     } else {
       player.update(dt, _steering.command, _space, _onStep);
     }
-    if (player.pos.y < world.island.killY) _fellIntoWater();
+    if (adventure.rescue(player, world.island.killY) case final r?) _rescue(r);
+    if (adventure.takeCrossing() case final c?) travel(c.to);
     // El mando de la tele no tiene palanca de cámara: la vista sigue a quien camina.
-    if (controls.oneButton && _steering.moving) follow.trail(player.yaw, 1.5, dt);
+    final escort = fight?.round == Round.escolta;
+    _still = controls.lookX != 0 || controls.lookY != 0 ? 0 : _still + dt;
+    if (ride != null) {
+      if (_still > 0.6) follow.ease(ride.dragon.yaw, 0.26, 2.6, dt);
+    } else if (fight != null && !escort && fight.round != Round.fin && _still > 1.2 && !build.active) {
+      // La vista busca al contrincante mientras nadie mueva la cámara.
+      final d = fight.boss.pos;
+      follow.ease(angleOf(d.x - player.pos.x, d.z - player.pos.z), 0.02, 1.8, dt);
+    } else if (controls.oneButton && _steering.moving) {
+      follow.trail(player.yaw, 1.5, dt);
+    }
     _placeHero(dt);
     build.update(dt);
     follow.update(dt, build.usesCursor ? build.focus : _drawn, _sight);
@@ -243,7 +355,8 @@ class Game implements GameActions {
     _hero.node.visible = shown;
     final tag = _nameTag;
     if (tag != null) {
-      tag.node.visible = shown && !build.active;
+      // En los duelos y volando taparía lo que hay que mirar.
+      tag.node.visible = shown && !build.active && fight == null && ride == null;
       tag.place(_drawn.x, _drawn.y + 2.62, _drawn.z, _facing);
     }
     if ((_glance -= dt) <= 0) {
@@ -262,13 +375,16 @@ class Game implements GameActions {
     );
   }
 
+  /// Segundos sin mover la cámara a mano.
+  double _still = 0;
+
   /// Dónde se dibuja: la última posición simulada más lo que falta hasta este instante.
   final _drawn = Pos();
   void _placeHero(double dt) {
-    final p = player.pos, v = player.vel, t = player.pending, seated = _seated != null;
+    final p = player.pos, v = player.vel, t = player.pending, seated = _seated != null || _riding;
     _drawn.set(p.x + v.x * t, player.grounded ? p.y : p.y + v.y * t, p.z + v.z * t);
     _hero.place(_drawn.x, _drawn.y, _drawn.z, player.yaw);
-    _hero.animator.setMotion(seated ? 0 : player.speed, grounded: seated || player.grounded, vy: seated ? 0 : v.y);
+    _hero.animator.setMotion(seated ? 0 : player.speed, grounded: seated || player.grounded, vy: seated ? 0 : v.y, swimming: !seated && player.swimming);
     final shadows = _shadows;
     if (shadows == null) return;
     _ray.set(p.x, p.y + 0.3, p.z, 0, -1, 0);
@@ -280,9 +396,17 @@ class Game implements GameActions {
   /// Lo que no hace falta mirar en cada frame: qué hay al alcance, la flecha y las misiones.
   void _look() {
     final talking = hud.dialogue.value != null;
-    _reachable = talking ? null : (build.active ? null : story.nearest(player.pos)) ?? furniture.nearestUsable(player.pos, player.yaw);
+    hud.battle.value = adventure.battle?.hud;
+    hud.game.value = adventure.game?.hud;
+    _reachable = talking ? null : _findReachable();
     hud.prompt.value = talking || build.usesCursor ? null : _promptText();
-    final goal = talking || build.active ? null : story.waypoint(player.pos);
+    final goal = talking || build.active
+        ? null
+        : switch (adventure.game) {
+            final Ride r => r.next?.at,
+            null => adventure.quest == null ? story.waypoint(player.pos) : adventure.waypoint(player.pos),
+            _ => null,
+          };
     Waypoint? way;
     if (goal != null) {
       final d = goal.flatDistance(player.pos.x, player.pos.z);
@@ -290,12 +414,27 @@ class Game implements GameActions {
     }
     hud.waypoint.value = way;
     _refreshStory();
+    // Lo que haya que contar espera a tener los pies en el suelo.
+    if (!talking && !build.active && player.grounded) {
+      if (adventure.takeNews() case final news?) _showTalk(news, adventure);
+    }
+  }
+
+  Object? _findReachable() {
+    final usable = furniture.nearestUsable(player.pos, player.yaw);
+    if (build.active) return usable;
+    if (adventure.battle case final b?) return b.near;
+    if (adventure.game case final g?) return g is Ride ? g : null;
+    final a = adventure.nearest(player.pos);
+    // Un gatito en casa no tapa la puerta ni la cama.
+    if (a != null && !(a is KittenState && a.friend && usable != null)) return a;
+    return story.nearest(player.pos) ?? usable;
   }
 
   String? _promptText() {
     if (_seated != null) return 'Levantarte';
     return switch (_reachable) {
-      Npc(:final name) => 'Hablar con $name',
+      final Npc n => adventure.mustCall(n) ? adventure.prompt(n) : 'Hablar con ${n.name}',
       Placed(:final def, :final on) => switch (def.action!) {
         FurnitureAction.door => on ? 'Cerrar puerta' : 'Abrir puerta',
         FurnitureAction.sit => 'Sentarte · ${def.label}',
@@ -303,20 +442,59 @@ class Game implements GameActions {
         FurnitureAction.play => 'Tocar · ${def.label}',
         FurnitureAction.toggle => 'Usar · ${def.label}',
       },
-      _ => null,
+      _ => adventure.prompt(_reachable),
     };
   }
 
+  List<QuestView>? _storyQuests, _adventureQuests;
+
   void _refreshStory() {
     hud
-      ..quest.value = story.quest
-      ..quests.value = story.quests;
+      ..quest.value = adventure.quest ?? story.quest
+      ..adventure.value = adventure.hud;
+    if (!identical(_storyQuests, story.quests) || !identical(_adventureQuests, adventure.quests)) {
+      hud.quests.value = [...(_adventureQuests = adventure.quests), ...(_storyQuests = story.quests)];
+      _refreshAdventure();
+    }
     if (hud.unlocked.value.length != story.unlocked.length) hud.unlocked.value = {...story.unlocked};
     var lit = 0;
     for (var b = 0; b < ArchLights.bands; b++) {
       if (story.archLit(b)) lit |= 1 << b;
     }
     _island.arch.light(lit);
+  }
+
+  /// Álbum y viajes: solo cambian con la misión, al elegir compañía o al cambiar de mundo.
+  void _refreshAdventure() {
+    if (adventure.chapter != Chapter.mundos) return;
+    _refreshGear();
+    hud.album.value = [
+      for (final c in adventure.cats) (kitten: c.kitten, friend: c.friend, seen: c.friend || c.found > 0, beside: c.mode == KittenMode.contigo),
+    ];
+    hud.trips.value = [
+      (id: null, name: 'El pueblo', wins: 0, here: adventure.here == null),
+      for (final l in adventure.atlas.lands)
+        if (l.visited) (id: l.def.id, name: l.def.name, wins: l.wins, here: adventure.here == l),
+    ];
+  }
+
+  void _refreshGear() => hud.gear.value = (sword: adventure.sword, any: adventure.sword || adventure.shield || adventure.armor, shown: adventure.gearShown);
+
+  /// Música y vecinos según el capítulo.
+  void _setMood() {
+    final c = adventure.chapter;
+    story
+      ..festival = adventure.celebrating
+      ..victory = adventure.siege.step == SiegeStep.princesa || adventure.free
+      ..gloom = c == Chapter.mundos && !adventure.free;
+    _island.crowded = c == Chapter.mundos;
+    _sound.mood = _scene != null
+        ? Mood.escena
+        : adventure.battle != null
+        ? Mood.batalla
+        : adventure.celebrating || adventure.game != null
+        ? Mood.fiesta
+        : (adventure.here == null ? Mood.pueblo : Mood.mundos);
   }
 
   // ---------------------------------------------------------------- sucesos
@@ -326,18 +504,22 @@ class Game implements GameActions {
       PlayerEvent.jump => Cue.jump,
       PlayerEvent.land => Cue.land,
       PlayerEvent.bounce => Cue.bounce,
+      PlayerEvent.splash => Cue.splash,
       PlayerEvent.none => null,
     };
     if (cue != null) events.emit(Moment(cue));
   }
 
-  void _fellIntoWater() {
-    final r = world.respawn;
-    player.teleport(r.x, r.y, r.z, r.yaw);
+  void _rescue(Rescue r) {
+    _moveTo(r.to);
+    events.emit(Moment(r.cue));
+    if (r.say case final say?) hud.toasts.add(say);
+  }
+
+  void _moveTo(Spot s) {
+    player.teleport(s.x, s.y, s.z, s.yaw);
     follow.reset(player.pos, player.yaw);
     _steering.stop();
-    events.emit(const Moment(Cue.splash));
-    hud.toasts.add('¡Al agua! Vuelves al último punto de control.');
   }
 
   void _onEvent(GameEvent e) {
@@ -353,10 +535,67 @@ class Game implements GameActions {
         hud.toasts.add('Nuevo mueble: ${furnitureById[id]?.label ?? id}');
       case HomeChanged():
         build.changed();
-      case StoryFinale() || FurnitureUsed() || Moment() || Footstep():
+        adventure.homeChanged();
+      case ChapterBegan(:final chapter):
+        if (chapter == Chapter.fiesta) hud.toasts.add('¡El pueblo celebra! Corre a la plaza.');
+        _setMood();
+        _refreshAdventure();
+      case WorldEntered(:final name):
+        hud.toasts.add(name);
+        _setMood();
+        _refreshAdventure();
+      case WorldSaved(:final name):
+        hud.toasts.add('¡Salvaste $name!');
+        _setMood();
+      case PortalOpened(:final name):
+        hud.toasts.add('¡Se encendió el portal de $name!');
+      case GearChanged():
+        _refreshGear();
+      case MoodChanged():
+        _setMood();
+        _mount(adventure.game is Ride);
+      case RolesChanged():
+        _dressHero(_me);
+        hud.toasts.add('Juegas con ${_me.name}');
+      case SparkTaken(:final taken, :final total):
+        // El marcador ya las cuenta; solo se avisa de la última.
+        if (taken == total) hud.toasts.add('¡Todas las chispas!');
+      case CoinsEarned(:final count, :final purse, :final at):
+        hud.coins.value = purse;
+        if (at == null) {
+          hud.toasts.add(count == 1 ? '+1 moneda' : '+$count monedas');
+        } else if (purse == 1 && adventure.market.owned.isEmpty) {
+          hud.toasts.add('¡Una moneda! Don Caracol las cambia por ropa.');
+        }
+      case PackBought(:final label, :final purse):
+        hud.coins.value = purse;
+        hud.owned.value = {...adventure.market.owned};
+        hud.toasts.add('¡$label! Ya está en tu armario.');
+      case RunFlag():
+        hud.toasts.add('¡Bandera!');
+      case ChallengeWon(:final run):
+        hud.toasts.add('¡${run.def.name} superado!');
+      case Notice(:final text):
+        hud.toasts.add(text);
+      case KittenJoined():
+        _refreshAdventure();
+      case StoryFinale() || FurnitureUsed() || Moment() || Footstep() || Sparkle():
         break;
     }
-    if (e is! Moment && e is! Footstep) _saves.touch();
+    if (e is! Moment && e is! Footstep && e is! Sparkle) _saves.touch();
+  }
+
+  /// A lomos de Tizón: sentada, con la cámara más lejos.
+  bool _riding = false;
+  void _mount(bool on) {
+    if (_riding == on) return;
+    _riding = on;
+    if (on) setBuilding(false);
+    _hero.animator.setPosture(on ? Posture.sit : Posture.none);
+    follow
+      ..hold = on ? 11 : null
+      ..reset(player.pos, on ? adventure.dragon.yaw : player.yaw);
+    _steering.stop();
   }
 
   void _onKey(PlayKey k) {
@@ -379,7 +618,10 @@ class Game implements GameActions {
   }
 
   void _onTap((Offset, bool) tap) {
-    if (build.active && controls.playing) build.actAt(tap.$1.dx, tap.$1.dy, remove: tap.$2);
+    if (!controls.playing) return;
+    if (build.active) return build.actAt(tap.$1.dx, tap.$1.dy, remove: tap.$2);
+    // Con el dedo hay un botón: un toque suelto suele ser para mirar.
+    if (controls.mode.value == InputMode.keyboard) swing();
   }
 
   // ---------------------------------------------------------------- modos
@@ -407,16 +649,19 @@ class Game implements GameActions {
   void openCreator() {
     _standUp();
     setBuilding(false);
+    if (_ready && adventure.swapped) _dressHero(hud.look.value);
     _previewYaw = 0;
     _hero.node.visible = true;
     _hero.animator.setMotion(0, grounded: true, vy: 0);
     _setMode(GameMode.creator);
   }
 
-  void _tickCreator(double dt) {
+  /// Quien juega posa en [s], de cara a la cámara: en el creador o delante de una tienda.
+  void _tickPose(double dt, Spot s) {
     world.update(dt, null);
     story.update(dt, null);
-    final s = world.island.showcase, half = math.tan(camera.fovRadiansY / 2), h = _screen.height;
+    adventure.update(dt, null);
+    final half = math.tan(camera.fovRadiansY / 2), h = _screen.height;
     _hero.place(s.x, s.y, s.z, s.yaw + _previewYaw);
     _shadows?.cast(0, s.x, s.y, s.z, 0);
     // Encuadra al personaje dentro del hueco que deja el panel, corriendo la cámara de lado.
@@ -428,23 +673,88 @@ class Game implements GameActions {
     camera.target.setValues(ox, s.y + 1.1 + cy, oz);
   }
 
+  /// Tienda en la que se está, o null.
+  Stall? _stall;
+
+  void _openShop(Stall s) {
+    _stall = s;
+    _previewYaw = 0;
+    player.teleport(s.counter.x, s.counter.y, s.counter.z, s.counter.yaw);
+    _hero.node.visible = true;
+    _hero.animator.setMotion(0, grounded: true, vy: 0);
+    hud.shop.value = (hello: s.hello, packs: adventure.market.shelf(s.world), trying: null);
+    events.emit(const Moment(Cue.talk));
+    _setMode(GameMode.shop);
+  }
+
+  @override
+  void tryOn(Pack pack) {
+    final shelf = hud.shop.value;
+    if (shelf == null || shelf.trying == pack) return;
+    hud.shop.value = (hello: shelf.hello, packs: shelf.packs, trying: pack);
+    _hero.wear(_me.dressed(pack.look));
+  }
+
+  @override
+  void buyPack() {
+    final pack = hud.shop.value?.trying;
+    if (pack == null || !adventure.market.buy(pack)) return;
+    _change(_me.dressed(pack.look));
+    _hero.animator.playEmote(Emote.spin);
+    final p = player.pos;
+    events.emit(Sparkle(Spot(p.x, p.y + 1.3, p.z), 30, 3.2));
+  }
+
+  @override
+  void wearPack() {
+    final pack = hud.shop.value?.trying;
+    if (pack != null && adventure.market.owned.contains(pack.id)) _change(_me.dressed(pack.look));
+    closeShop();
+  }
+
+  @override
+  void closeShop() {
+    if (_stall == null) return;
+    _stall = null;
+    hud.shop.value = null;
+    // Lo que solo se probó se queda en la tienda.
+    _hero.wear(_me);
+    follow.reset(player.pos, player.yaw);
+    _setMode(GameMode.play);
+  }
+
   @override
   void play() {
     if (!_started) {
-      final s = world.respawn;
+      final s = adventure.restorePlace(_place) ?? world.respawn;
       player.teleport(s.x, s.y, s.z, s.yaw);
     }
     _started = true;
     follow.reset(player.pos, player.yaw);
     _setMode(GameMode.play);
+    if (adventure.swapped) _dressHero(_me);
     if (!_introSeen) replayIntro();
   }
 
+  /// Tomas que se están viendo: la introducción o una escena de la aventura ([_scene]).
+  List<IntroShot> _shots = introShots;
+  StoryScene? _scene;
   int _shot = 0;
   double _shotTime = 0;
 
+  void _playScene(StoryScene s) {
+    adventure.scene = null;
+    if (adventure.heroSpot(s) case final to?) _moveTo(to);
+    _startShots(adventure.shots(s), s);
+  }
+
   @override
-  void replayIntro() {
+  void replayIntro() => _startShots(introShots, null);
+
+  void _startShots(List<IntroShot> shots, StoryScene? scene) {
+    _shots = shots;
+    _scene = scene;
+    _setMood();
     _standUp();
     setBuilding(false);
     _setMode(GameMode.intro);
@@ -454,10 +764,11 @@ class Game implements GameActions {
   }
 
   void _playShot(int i) {
-    if (i >= introShots.length) return skipIntro();
+    if (i >= _shots.length) return skipIntro();
     _shot = i;
     _shotTime = 0;
-    hud.intro.value = IntroCard(introShots[i].title, introShots[i].text, i, introShots.length);
+    hud.intro.value = IntroCard(_shots[i].title, _shots[i].text, i, _shots.length);
+    if (_scene case final s?) adventure.showShot(s, i);
   }
 
   @override
@@ -465,7 +776,15 @@ class Game implements GameActions {
 
   @override
   void skipIntro() {
-    _introSeen = true;
+    if (_scene case final s?) {
+      _scene = null;
+      adventure.endScene(s);
+      _setMood();
+      if (s == StoryScene.alba) story.regroup();
+      _refreshAdventure();
+    } else {
+      _introSeen = true;
+    }
     _saves.touch();
     hud.intro.value = null;
     follow.reset(player.pos, player.yaw);
@@ -473,13 +792,15 @@ class Game implements GameActions {
   }
 
   void _tickIntro(double dt) {
-    final s = introShots[_shot];
+    final s = _shots[_shot];
     // Al acabar el vuelo la cámara espera: quien lee marca el ritmo.
     _shotTime = math.min(s.seconds, _shotTime + dt);
     final t = _shotTime / s.seconds, k = t * t * (3 - 2 * t);
     world.update(dt, null);
     story.update(dt, null);
     furniture.update(dt);
+    adventure.update(dt, null);
+    if (_scene case final scene?) adventure.perform(scene, _shot, t);
     camera.position.setValues(lerp(s.from.x, s.to.x, k), lerp(s.from.y, s.to.y, k), lerp(s.from.z, s.to.z, k));
     camera.target.setValues(lerp(s.lookFrom.x, s.lookTo.x, k), lerp(s.lookFrom.y, s.lookTo.y, k), lerp(s.lookFrom.z, s.lookTo.z, k));
   }
@@ -490,6 +811,7 @@ class Game implements GameActions {
   void changeLook(AvatarLook look) {
     final renamed = look.name != hud.look.value.name;
     hud.look.value = look;
+    _knowTwin();
     _hero.wear(look);
     if (renamed) _drawName();
     _saves.touch();
@@ -501,9 +823,10 @@ class Game implements GameActions {
     _saves.touch();
   }
 
+  String get _shownName => hud.mode.value == GameMode.creator ? hud.look.value.name : _me.name;
   Future<void> _drawName() async {
-    final name = hud.look.value.name, tag = await Label.text(_materials, name);
-    if (name != hud.look.value.name) return;
+    final name = _shownName, tag = await Label.text(_materials, name);
+    if (name != _shownName) return;
     _nameTag?.node.detach();
     scene.add((_nameTag = tag).node..visible = false);
   }
@@ -517,7 +840,10 @@ class Game implements GameActions {
   }
 
   @override
-  void emote(Emote e) => _hero.animator.playEmote(e);
+  void emote(Emote e) {
+    _hero.animator.playEmote(e);
+    together.act(Act.values[e.index]);
+  }
 
   @override
   void setPaused(bool paused) {
@@ -532,8 +858,17 @@ class Game implements GameActions {
     if (_seated != null) return _standUp();
     _look();
     switch (_reachable) {
+      case final Ride r:
+        r.landed = true;
+      case final Npc n when adventure.mustCall(n):
+        _showTalk(adventure.talk(n), adventure);
+        _refreshAdventure();
       case Npc(:final id):
-        _showTalk(story.talk(id));
+        _showTalk(story.talk(id), story);
+      case final Stall s:
+        _openShop(s);
+      case Ember():
+        swing();
       case Placed(:final uid, :final def):
         final p = player.pos, seat = furniture.seat(uid, p);
         if (seat != null) {
@@ -544,6 +879,7 @@ class Game implements GameActions {
           follow.yaw = seat.spot.yaw + math.pi - 0.5;
         } else {
           furniture.toggle(uid, p);
+          if (furniture.items[uid] case final item?) together.turned(item);
           events.emit(
             Moment(switch (def.action) {
               FurnitureAction.play => Cue.piano,
@@ -553,10 +889,38 @@ class Game implements GameActions {
           );
         }
         events.emit(FurnitureUsed(def.id));
-      default:
-        return;
+      case final Object a:
+        _showTalk(adventure.talk(a), adventure);
+        _refreshAdventure();
+      case null:
+        // Construyendo con el mando, X también pone: hay mandos sin gatillos.
+        return build.active && controls.mode.value == InputMode.gamepad ? build.act() : swing();
     }
     _glance = 0;
+  }
+
+  /// Un tajo al aire, si lleva la espada a la vista.
+  @override
+  void swing() {
+    if (hud.mode.value != GameMode.play || _paused || build.active || adventure.game != null) return;
+    if (!adventure.sword || !adventure.gearShown || !_hero.animator.slash()) return;
+    together.act(Act.slash);
+    // Quien devuelve una bola se gira hacia ella.
+    if (adventure.battle?.near case final e?) {
+      player.yaw = angleOf(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+      adventure.battle!.strike();
+    }
+    final p = player.pos;
+    events
+      ..emit(const Moment(Cue.slash))
+      ..emit(Sparkle(Spot(p.x + math.sin(player.yaw) * 1.1, p.y + 1.1, p.z + math.cos(player.yaw) * 1.1), adventure.blessed ? 9 : 4, 1.8));
+  }
+
+  @override
+  void showGear(bool on) {
+    adventure.gearShown = on;
+    _refreshGear();
+    _saves.touch();
   }
 
   void _standUp() {
@@ -567,7 +931,8 @@ class Game implements GameActions {
     }
   }
 
-  void _showTalk(DialogueNode? node) {
+  void _showTalk(DialogueNode? node, Talker who) {
+    _talker = who;
     hud.dialogue.value = node;
     hud.prompt.value = null;
     if (node != null) events.emit(const Moment(Cue.talk));
@@ -577,7 +942,34 @@ class Game implements GameActions {
   }
 
   @override
-  void answer(int option) => _showTalk(story.answer(option));
+  void answer(int option) {
+    _showTalk(_talker.answer(option), _talker);
+    if (_talker != adventure) return;
+    _refreshAdventure();
+    if (adventure.takeHeading() case final yaw?) {
+      player.teleport(player.pos.x, player.pos.y, player.pos.z, yaw);
+      follow.yaw = yaw;
+    }
+  }
+
+  @override
+  void pickKitten(KittenId? id) {
+    adventure.pick(id);
+    _refreshAdventure();
+    _saves.touch();
+  }
+
+  @override
+  void travel(WorldId? id) {
+    _standUp();
+    setBuilding(false);
+    _moveTo(adventure.travel(id));
+    hud.flash.value++;
+    events.emit(const Moment(Cue.portal));
+    _setMood();
+    _refreshAdventure();
+    _saves.touch();
+  }
 
   @override
   void setMuted(bool muted) {
@@ -596,7 +988,8 @@ class Game implements GameActions {
 
   @override
   void setBuilding(bool on) {
-    if (on && (hud.mode.value != GameMode.play || hud.dialogue.value != null)) return;
+    if (on && (hud.mode.value != GameMode.play || hud.dialogue.value != null || adventure.battle != null || adventure.game != null)) return;
+    if (on && !together.canBuild) return hud.toasts.add('En esta isla las visitas solo miran');
     if (on) _standUp();
     build.set(on: on);
     _glance = 0;
@@ -619,6 +1012,7 @@ class Game implements GameActions {
 
   @override
   void placePrefab(String id) {
+    if (together.visiting) return;
     final p = prefabs.firstWhere((p) => p.id == id);
     _leaveLot();
     // A pie: lo primero que apetece es entrar a verla.
@@ -629,6 +1023,7 @@ class Game implements GameActions {
 
   @override
   void clearLot() {
+    if (together.visiting) return;
     _leaveLot();
     builder.clearLot();
     build.recenter();
@@ -644,4 +1039,115 @@ class Game implements GameActions {
 
   @override
   void turnView() => build.turnView();
+
+  // ---------------------------------------------------------------- jugar juntos
+
+  @override
+  bool get canPlayTogether => lanAvailable;
+  @override
+  void searchIslands(bool on) => together.search(on: on);
+  @override
+  void openIsland() => together.open();
+  @override
+  void joinIsland(String key) => together.join(key);
+  @override
+  void leaveIsland() => together.leave();
+  @override
+  void expel(int mate) => together.expel(mate);
+  @override
+  void letBuild(bool on) => together.letBuild(on: on);
+
+  @override
+  void goTo(int mate) {
+    final p = together.peers[mate];
+    if (p == null || !p.placed) return;
+    if (adventure.battle != null || adventure.game != null) return hud.toasts.add('Primero termina lo que estás haciendo');
+    final w = p.now.world;
+    if (w != null && !adventure.atlas.land(w).visited) return hud.toasts.add('${p.look.name} está en un mundo que todavía no conoces');
+    _standUp();
+    setBuilding(false);
+    if (adventure.here?.def.id != w) travel(w);
+    _moveTo(_beside(p.now));
+    events.emit(const Moment(Cue.portal));
+  }
+
+  /// Un sitio libre y con suelo a un paso de alguien, mirándole; si no lo hay, el suyo.
+  Spot _beside(Pose p) {
+    final box = Box(), solids = <Solid>[];
+    for (var i = 0; i < 8; i++) {
+      final a = p.yaw + 0.6 + i * math.pi / 4, x = p.x + math.sin(a) * 1.4, z = p.z + math.cos(a) * 1.4;
+      box.set(x - 0.4, p.y + 0.55, z - 0.4, x + 0.4, p.y + 2, z + 0.4);
+      solids.clear();
+      _space.collect(box, solids);
+      if (solids.any((s) => s.overlaps(box))) continue;
+      _ray.set(x, p.y + 0.6, z, 0, -1, 0);
+      _hit.reset(1.6);
+      _space.raycast(_ray, _hit);
+      if (_hit.found) return Spot(x, p.y + 0.62 - _hit.distance, z, a + math.pi);
+    }
+    return Spot(p.x, p.y, p.z, p.yaw);
+  }
+
+  @override
+  AvatarLook get me => _me;
+
+  @override
+  void pose(Pose out) {
+    final p = player.pos, playing = hud.mode.value == GameMode.play, posture = _hero.animator.posture, still = !playing || _paused;
+    final here = adventure.here?.def.id;
+    out
+      ..x = p.x
+      ..y = p.y
+      ..z = p.z
+      ..yaw = player.yaw
+      ..speed = still || posture != Posture.none ? 0 : player.speed
+      ..vy = still ? 0 : player.vel.y
+      ..flags =
+          (still || player.grounded ? Pose.grounded : 0) |
+          (player.swimming ? Pose.swimming : 0) |
+          (posture == Posture.sit ? Pose.sitting : 0) |
+          (posture == Posture.lie ? Pose.lying : 0) |
+          (build.active ? Pose.building : 0) |
+          (still ? Pose.away : 0)
+      ..gear = adventure.gear
+      ..place = here == null ? 0 : here.index + 1;
+  }
+
+  @override
+  void beforeSwap() {
+    _standUp();
+    setBuilding(false);
+    if (hud.dialogue.value != null) _showTalk(null, _talker);
+  }
+
+  @override
+  void meet(Peer? p) {
+    if (!_started || adventure.battle != null || adventure.game != null) return;
+    // De vuelta en casa solo hace falta salir de donde ahora puede haber una pared.
+    if (p != null) return goTo(p.id);
+    if (adventure.here == null) _moveTo(world.respawn);
+  }
+
+  @override
+  void say(String text, {Cue? cue}) {
+    hud.toasts.add(text);
+    if (cue != null) events.emit(Moment(cue));
+  }
+
+  @override
+  void used(Placed item) {
+    if (Spot(item.x, item.y, item.z).flatDistance(player.pos.x, player.pos.z) > 14) return;
+    events.emit(
+      Moment(switch (item.def.action) {
+        FurnitureAction.play => Cue.piano,
+        FurnitureAction.door => Cue.door,
+        _ => Cue.click,
+      }),
+    );
+  }
+
+  @override
+  void stopBuilding() => setBuilding(false);
+  @override
+  void save() => _saves.touch();
 }

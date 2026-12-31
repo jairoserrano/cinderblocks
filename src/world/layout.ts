@@ -181,7 +181,7 @@ put('fountain', 0, 0);
 put('arch', 0, 14, 0, 1, '#ffffff'); // con tinte propio: la historia lo apaga y lo enciende
 for (const [x, z] of [[-9, 8.8], [9, 8.8], [-9, -8.8], [9, -8.8], [-3.6, 21], [3.6, 21]]) put('lamp', x, z);
 put('bench', -7, 10.4, 180); put('bench', 7, 10.4, 180); put('bench', -11, -5.4, 90); put('bench', 11, -5.4, -90);
-for (const [x, z, s] of [[-12, 13, 1.15], [12.4, 13, 1.1], [-15.5, 7.5, 0.95], [16, 7, 1], [-14, -10, 1.05], [14, -10.5, 1.1], [-8.5, 19, 0.95], [8.8, 19.6, 1]]) put('tree_blossom', x, z, x * 31, s);
+for (const [x, z, s] of [[-12, 13, 1.15], [12.4, 13, 1.1], [-15.5, 7.5, 0.95], [16, 7, 1], [-14.9, -13.6, 1.05], [10.6, -13.4, 1.1], [-8.5, 19, 0.95], [8.8, 19.6, 1]]) put('tree_blossom', x, z, x * 31, s);
 /** Señales con texto; la flecha apunta hacia +X local. */
 export const SIGNS: { x: number; z: number; yaw: number; text: string }[] = [
   { x: -11.5, z: 3.6, yaw: 180, text: 'Pueblo' }, { x: 11.5, z: 2.8, yaw: 0, text: 'Bosque' }, { x: 3.4, z: 10.6, yaw: -70, text: 'Cerro' },
@@ -292,6 +292,21 @@ scatter(['grass_tuft'], 220, [-54, -30, 56, 54], 0.7, 0.25, 0.4, grassy, 0.8, 1.
   for (const z of [BRIDGE.z0 - 1.2, BRIDGE.z1 + 1.2]) put('lamp', x1 + 0.8, z);
   for (const [x, z, yaw, s] of [[-106.6, -8, 190, 1], [-106.4, 9, 170, 0.9], [-94, -21.7, 100, 1.05], [-76, -21.4, 80, 0.9]]) put('palm', x, z, yaw, s);
   put('rock_a', -106.2, 1, 40, 0.9); put('rock_b', -84, -21.6, 10, 1.1); put('rock_b', -90, 17.4, 80, 1.1); put('rock_a', -77, 17.4, 200, 0.8);
+}
+
+// ------------------------------------------------------------------ sitio para la muralla y el refugio de la aventura
+// Los tramos están en app/packages/core/lib/adventure/siege.dart: aquí solo se quita lo que los atravesaría.
+{
+  const spots: [number, number, number, number][] = [72, 131, 156, 213, 239, 301, 327].map(d => [Math.sin(d * Math.PI / 180) * 24, Math.cos(d * Math.PI / 180) * 24, 5.2, 1.6]);
+  spots.push([-7.5, -16.5, 4.6, 3.6]);
+  for (let i = ITEMS.length - 1; i >= 0; i--) {
+    const o = ITEMS[i], r = o.p.startsWith('tree') ? 1.5 : /^(bush|rock)/.test(o.p) ? 0.9 : 0.2;
+    if (!/^(bush|flowers|grass|rock|mushroom$|tree_(round|teal|pine))/.test(o.p)) continue;
+    if (spots.some(([x, z, w, d]) => {
+      const a = Math.atan2(-x, -z), dx = o.x - x, dz = o.z - z;
+      return Math.abs(dx * Math.cos(a) - dz * Math.sin(a)) < w + r && Math.abs(dx * Math.sin(a) + dz * Math.cos(a)) < d + r;
+    })) ITEMS.splice(i, 1);
+  }
 }
 
 // ------------------------------------------------------------------ colisiones por prop: cajas locales x0,y0,z0,x1,y1,z1

@@ -12,8 +12,16 @@ const _emotes = {
 };
 
 class PausePanel extends StatelessWidget {
-  const PausePanel({required this.onClose, required this.onQuests, required this.onRename, super.key});
-  final VoidCallback onClose, onQuests, onRename;
+  const PausePanel({
+    required this.onClose,
+    required this.onQuests,
+    required this.onRename,
+    required this.onKittens,
+    required this.onTravel,
+    required this.onTogether,
+    super.key,
+  });
+  final VoidCallback onClose, onQuests, onRename, onKittens, onTravel, onTogether;
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +57,18 @@ class PausePanel extends StatelessWidget {
                 item(Icons.play_arrow_rounded, 'Seguir jugando', onClose, first: true, color: IriTheme.sun),
                 item(Icons.construction_rounded, 'Construir', () => then(() => a.setBuilding(true))),
                 item(Icons.flag_rounded, 'Misiones', onQuests),
+                if (a.canPlayTogether) item(Icons.groups_rounded, 'Jugar juntos', onTogether),
+                // Aparecen con la aventura.
+                if (ui.hud.album.value.isNotEmpty) ...[item(Icons.pets_rounded, 'Gatitos', onKittens), item(Icons.public_rounded, 'Viajar', onTravel)],
+                if (ui.hud.gear.value.any)
+                  ValueListenableBuilder(
+                    valueListenable: ui.hud.gear,
+                    builder: (_, g, _) => item(
+                      g.shown ? Icons.shield_rounded : Icons.shield_outlined,
+                      g.shown ? 'Equipo a la vista' : 'Equipo guardado',
+                      () => a.showGear(!g.shown),
+                    ),
+                  ),
                 item(Icons.face_rounded, 'Cambiar personaje', () => then(a.openCreator)),
                 item(Icons.edit_rounded, 'Cambiar nombre', onRename),
                 item(Icons.auto_stories_rounded, 'Ver la historia', () => then(a.replayIntro)),

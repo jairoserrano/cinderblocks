@@ -58,8 +58,8 @@ class DialogueView extends StatelessWidget {
       child: _Caption(
         // Con otra clave la selección vuelve al primer botón de la página nueva.
         key: ObjectKey(node),
-        title: node.npc.name,
-        subtitle: node.npc.role,
+        title: node.title,
+        subtitle: node.subtitle,
         text: node.text,
         buttons: options.isEmpty
             ? [IriButton(autofocus: true, onPressed: () => go(0), color: IriTheme.sun, child: const Text('Continuar'))]

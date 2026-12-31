@@ -26,9 +26,43 @@ class WorldView extends Visual {
   late final List<double> _cloudX = [for (final c in sim.island.clouds) c.x];
   late final ArchLights arch;
   late final FmatMaterial _water;
-  late final Confetti _confetti;
+  late final PreprocessedSky _sky;
+
+  /// Papelitos, para quien quiera celebrar algo.
+  late final Confetti confetti;
+
+  /// Modelos del pueblo, por si otro sitio los repite.
+  late final Node models;
   final _m = Matrix4.zero();
   double _show = 0, _nextRocket = 0;
+
+  /// 0..1: ceniza sobre el pueblo y fiesta en la plaza. Los pone la partida.
+  double ash = 0, festive = 0;
+
+  /// Hay mundos de verdad en el horizonte: sobran los islotes de adorno.
+  set crowded(bool on) => node.getChildByName('islet')?.visible = !on;
+
+  /// Quien juega está en otro mundo: en aparatos modestos, lo menudo del pueblo no se dibuja, que desde allí no se distingue.
+  set away(bool on) {
+    if (on == _away) return;
+    _away = on;
+    for (final n in _small) {
+      n.visible = !on;
+    }
+  }
+
+  bool _away = false;
+
+  /// Es de noche: en el Cielo de Luna.
+  bool night = false;
+  double _dark = 0;
+  late final Scene _scene;
+  static final _haze = linear('#d6f1ff').xyz, _dusk = linear('#5a4a9c').xyz;
+  final _small = <Node>[];
+  static final _tiny = RegExp('flowers|grass|mushroom|bush|rock|lamp|bench|towel|sign|flag');
+
+  Spot _center = _lotCenter;
+  static const _lotCenter = Spot((Lot.x0 + Lot.x1) / 2, 0, (Lot.z0 + Lot.z1) / 2);
   int _rockets = 0;
 
   /// Estrellas cuya animación de recogida ya terminó: no se vuelven a tocar.
@@ -54,7 +88,8 @@ class WorldView extends Visual {
   }
 
   void _light(Scene scene, PreprocessedSky sky) {
-    final haze = linear('#d6f1ff');
+    _sky = sky;
+    _scene = scene;
     if (_quality.shadowResolution > 0) {
       scene.directionalLight = DirectionalLight(direction: Vector3(-0.483, -0.743, 0.464), intensity: 1, castsShadow: true)
         ..shadowMaxDistance = _quality.shadowDistance
@@ -69,7 +104,7 @@ class WorldView extends Visual {
     scene.fog
       ..enabled = true
       ..mode = FogMode.linear
-      ..color = haze.xyz
+      ..color = _haze.clone()
       ..start = 90
       ..end = 480;
   }
@@ -77,7 +112,7 @@ class WorldView extends Visual {
   void _ground(Node model, Texture2D ground, Texture2D signs) {
     for (final (name, map) in [('terreno', ground), ('rotulos', signs)]) {
       final part = model.getChildByName(name)!;
-      part.mesh!.primitives.first.material = _materials.matte(map: map);
+      part.mesh!.primitives.first.material = _materials.matte(map: map, village: true);
       part.shadowStatic = true;
     }
     node.add(model);
@@ -92,8 +127,9 @@ class WorldView extends Visual {
     );
   }
 
-  void _props(Node models) {
-    final base = _materials.matte(), tree = _materials.matte(bend: 0.004), plant = _materials.matte(bend: 0.18);
+  void _props(Node all) {
+    models = all;
+    final base = _materials.matte(village: true), tree = _materials.matte(bend: 0.004, village: true), plant = _materials.matte(bend: 0.18, village: true);
     final shiny = _materials.matte(glow: 0.45), cloud = _materials.matte(glow: 0.55);
     Material materialOf(String p) => switch (p) {
       _ when p.startsWith(RegExp('tree|palm|bush|mushroom')) => tree,
@@ -111,6 +147,7 @@ class WorldView extends Visual {
       if (!moves) n.shadowStatic = true;
       if (p.startsWith(RegExp('flowers|grass|towel|cloud_[ab]|islet|balloon'))) n.shadowCastingMode = ShadowCastingMode.off;
       node.add(n);
+      if (_quality.tier == QualityTier.low && p.startsWith(_tiny)) _small.add(n);
       return mesh;
     }
 
@@ -141,8 +178,8 @@ class WorldView extends Visual {
         ], moves: true),
       );
     }
-    _confetti = Confetti(_materials, _quality.particles < 1 ? 90 : 220);
-    node.add(_confetti.node);
+    confetti = Confetti(_materials, _quality.particles < 1 ? 90 : 220);
+    node.add(confetti.node);
     sim.events.listen(_onEvent);
   }
 
@@ -150,13 +187,17 @@ class WorldView extends Visual {
     switch (e) {
       case StarTaken(:final id):
         final s = sim.island.stars[id];
-        _confetti.burst(s.x, s.y, s.z, 10, 2.6);
+        confetti.burst(s.x, s.y, s.z, 10, 2.6);
       case CheckpointReached(:final index):
         final c = sim.island.checkpoints[index], last = index == sim.island.checkpoints.length - 1;
         _raiseFlags(index);
-        _confetti.burst(c.flag.x, c.y + 2.4, c.flag.z, last ? 40 : 16, last ? 5 : 3);
+        confetti.burst(c.flag.x, c.y + 2.4, c.flag.z, last ? 40 : 16, last ? 5 : 3);
       case StoryFinale():
         _show = 12;
+        _center = _lotCenter;
+      case WorldSaved():
+        _show = 6;
+        _center = const Spot(0, 0, 4);
       default:
     }
   }
@@ -184,8 +225,22 @@ class WorldView extends Visual {
     }
     _updateStars(t);
     _updateSky(t, dt);
+    _materials.ash = ash;
+    _sky.parameters
+      ..setFloat('festive', festive)
+      ..setFloat('ash', ash);
+    final dark = damp(_dark, night ? 1.0 : 0.0, 3, dt);
+    if ((dark - _dark).abs() > 0.0005) {
+      _dark = dark;
+      _sky.parameters.setFloat('night', dark);
+      _scene.fog.color = _haze + (_dusk - _haze) * dark;
+    }
+    if (festive > 0.5) {
+      _show = 1;
+      _center = const Spot(0, 0, 3);
+    }
     if (_show > 0) _updateShow(dt);
-    _confetti.update(dt);
+    confetti.update(dt);
   }
 
   void _updateStars(double t) {
@@ -219,13 +274,13 @@ class WorldView extends Visual {
     }
   }
 
-  /// Fuegos artificiales sobre la parcela.
+  /// Fuegos artificiales sobre la parcela o la plaza.
   void _updateShow(double dt) {
     _show -= dt;
     _nextRocket -= dt;
     if (_nextRocket > 0) return;
     _nextRocket = 0.55;
     final a = ++_rockets * 2.4;
-    _confetti.bloom((Lot.x0 + Lot.x1) / 2 + math.cos(a) * 9, 13 + _rockets % 3 * 2.0, (Lot.z0 + Lot.z1) / 2 + math.sin(a) * 9, 42, 6);
+    confetti.bloom(_center.x + math.cos(a) * 9, 13 + _rockets % 3 * 2.0, _center.z + math.sin(a) * 9, 42, 6);
   }
 }

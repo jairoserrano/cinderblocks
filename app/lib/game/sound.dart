@@ -4,6 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
 import 'package:cinderblocks_core/cinderblocks_core.dart';
 
+/// Qué música toca.
+enum Mood { pueblo, fiesta, mundos, batalla, escena }
+
 /// Pone sonido a lo que ocurre. Escucha los eventos y sigue a la cámara: ningún otro sistema sabe que existe.
 /// Todo se calcula al arrancar en otro hilo; si el aparato no puede sonar, el juego sigue en silencio.
 class Sound {
@@ -11,17 +14,19 @@ class Sound {
     events.listen(_onEvent);
   }
 
-  static const _musicVolume = 0.42, _loopVolumes = {Loop.sea: 0.42, Loop.fountain: 0.42}, _fade = Duration(milliseconds: 700);
+  static const _musicVolume = 0.42, _festivalVolume = 0.8, _loopVolumes = {Loop.sea: 0.42, Loop.fountain: 0.42}, _fade = Duration(milliseconds: 700);
 
   final _so = SoLoud.instance, _random = math.Random();
   final _cues = <Cue, AudioSource>{}, _steps = <Surface, AudioSource>{};
   final _songs = <AudioSource>[], _birds = <AudioSource>[];
+  final _extra = <Mood, AudioSource>{};
+  Mood _mood = Mood.pueblo;
   final _loops = <Loop, SoundHandle>{};
   Soundscape? _scape;
 
   /// Canción que suena; null en los descansos entre una y otra.
   SoundHandle? _song;
-  int _next = 0;
+  int _next = 0, _turn = 0;
   double _rest = 0, _tick = 0, _quiet = 0;
   bool _muted = false, _music = true, _asleep = false;
 
@@ -35,6 +40,29 @@ class Sound {
     _music = on;
     _apply();
   }
+
+  /// Cambia de música bajando la que suena. En una escena, silencio.
+  set mood(Mood m) {
+    if (m == _mood) return;
+    _mood = m;
+    _rest = m == Mood.escena ? 0 : 0.6;
+    _quiet = 0;
+    final song = _song;
+    _song = null;
+    if (song == null || !_so.isInitialized || !_so.getIsValidVoiceHandle(song)) return;
+    if (_so.getPause(song)) {
+      _so.stop(song);
+    } else {
+      _so
+        ..fadeVolume(song, 0, _fade)
+        ..scheduleStop(song, _fade);
+    }
+  }
+
+  double get _level => _mood == Mood.fiesta ? _festivalVolume : (_mood == Mood.batalla ? 0.6 : _musicVolume);
+
+  /// Estas suenan sin descanso mientras dura lo suyo.
+  bool get _nonstop => _mood == Mood.fiesta || _mood == Mood.batalla;
 
   /// La aplicación no se ve: silencio total.
   set asleep(bool on) {
@@ -80,6 +108,9 @@ class Sound {
       for (final (i, s) in songs.indexed) {
         _songs.add(await add('cancion-${s.id}', await compute((i) => synthesizeSong(songs[i]), i)));
       }
+      _extra[Mood.fiesta] = await add('cancion-fiesta', await compute((_) => synthesizeSong(festival), null));
+      _extra[Mood.mundos] = await add('cancion-mundos', await compute((_) => synthesizeSong(voyage), null));
+      _extra[Mood.batalla] = await add('cancion-batalla', await compute((_) => synthesizeSong(battle), null));
     } catch (e) {
       debugPrint('Sin sonido: $e');
     }
@@ -103,11 +134,14 @@ class Sound {
 
   /// Una canción, un rato solo con la isla, y la siguiente: así no cansa.
   void _playSongs(double dt) {
-    if (_songs.isEmpty || !_music || _asleep) return;
+    if (_songs.isEmpty || !_music || _asleep || _mood == Mood.escena) return;
     final song = _song;
     if (song == null) {
       if ((_rest -= dt) > 0) return;
-      _song = _so.play(_songs[_next % _songs.length], volume: _musicVolume);
+      // La fiesta no para; en los mundos, su canción se alterna con las de siempre.
+      final own = _extra[_mood];
+      final special = own != null && (_nonstop || _next.isEven);
+      _song = _so.play(special ? own : _songs[_turn++ % _songs.length], volume: _level, looping: special && _nonstop);
       _next++;
       return;
     }
@@ -115,7 +149,7 @@ class Sound {
       _song = null;
       _rest = 12 + _random.nextDouble() * 14;
     } else if (_quiet > 0 && (_quiet -= dt) <= 0) {
-      _so.fadeVolume(song, _musicVolume, _fade);
+      _so.fadeVolume(song, _level, _fade);
     }
   }
 
@@ -141,7 +175,15 @@ class Sound {
       Moment(:final cue) => cue,
       StarTaken() => Cue.star,
       CheckpointReached() => Cue.checkpoint,
-      QuestDone() => Cue.quest,
+      QuestDone() || WorldSaved() => Cue.quest,
+      SparkTaken() => Cue.spark,
+      CoinsEarned() => Cue.coin,
+      PackBought() => Cue.buy,
+      RunFlag() => Cue.checkpoint,
+      ChallengeWon() => Cue.win,
+      PortalOpened() => Cue.bridge,
+      KittenJoined() => Cue.meow,
+      ChapterBegan(chapter: Chapter.fiesta) => Cue.win,
       _ => null,
     };
     final source = _cues[cue];

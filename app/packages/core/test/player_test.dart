@@ -98,4 +98,62 @@ void main() {
       expect(c.yaw, closeTo(1.2, 0.01));
     });
   });
+
+  group('agua', () {
+    // Una piscina de bloques: borde de un bloque de alto y agua hasta arriba.
+    VoxelGrid pool(int deep) {
+      final g = VoxelGrid();
+      for (var x = -90; x < -80; x++) {
+        for (var z = -8; z < 4; z++) {
+          final edge = x == -90 || x == -81 || z == -8 || z == 3;
+          for (var y = 0; y < deep; y++) {
+            g.set(x, y, z, BlockCell(edge ? 'tiles' : 'water_ice'));
+          }
+        }
+      }
+      return g;
+    }
+
+    for (final deep in [1, 3]) {
+      test('en una piscina de $deep m se flota, se nada y se sale', () {
+        final g = pool(deep),
+            space = ObstacleSet([
+              _Boxes([Solid(-110, -1, -30, -60, 0, 30)]),
+              g,
+            ]),
+            p = Player()..water = g;
+        final cmd = MoveCommand(), events = <PlayerEvent>[];
+        p.teleport(-85, deep + 4, -5);
+        void run(double seconds, [double z = 0, bool jump = false]) {
+          for (var i = 0; i < seconds * 60; i++) {
+            cmd
+              ..z = z
+              ..jump = jump && i == 0;
+            p.update(1 / 60, cmd, space, events.add);
+          }
+        }
+
+        run(2);
+        expect(events, contains(PlayerEvent.splash));
+        expect(p.swimming, isTrue);
+        expect(p.pos.y, closeTo(deep - 0.95, 0.12), reason: 'la cabeza queda fuera');
+        final from = p.pos.z;
+        run(1, 1);
+        expect(p.pos.z - from, inInclusiveRange(2.0, 3.6), reason: 'nadar es más lento que andar');
+        run(3, 1);
+        expect((p.swimming, p.pos.y >= -0.01, p.pos.z > 3), (false, true, true), reason: 'sale por el borde');
+      });
+    }
+
+    test('el agua no para la cámara, pero se puede señalar para quitarla', () {
+      final g = pool(2), ray = Ray()..set(-85.5, 6, -2.5, 0, -1, 0), hit = RayHit()..reset(20);
+      g.raycast(ray, hit);
+      expect((hit.found, hit.distance), (true, 4));
+      hit
+        ..liquids = false
+        ..reset(20);
+      g.raycast(ray, hit);
+      expect(hit.found, isFalse);
+    });
+  });
 }

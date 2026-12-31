@@ -1,6 +1,21 @@
 /// Núcleo de Cinderblocks: todo lo que se puede simular y probar sin dibujar.
 library;
 
+export 'adventure/adventure.dart';
+export 'adventure/cast.dart';
+export 'adventure/challenge.dart';
+export 'adventure/course.dart';
+export 'adventure/battle.dart';
+export 'adventure/flyer.dart';
+export 'adventure/games.dart';
+export 'adventure/ground.dart';
+export 'adventure/kittens.dart';
+export 'adventure/land.dart';
+export 'adventure/relief.dart' show Stuff;
+export 'adventure/saga.dart';
+export 'adventure/scenes.dart';
+export 'adventure/siege.dart';
+export 'adventure/worlds.dart';
 export 'avatar/animator.dart';
 export 'avatar/look.dart';
 export 'build/prefab.dart';
@@ -9,10 +24,16 @@ export 'catalog/furniture.dart';
 export 'catalog/looks.dart';
 export 'catalog/lot.dart';
 export 'catalog/npcs.dart';
+export 'catalog/packs.dart';
 export 'events.dart';
 export 'furniture/furniture_store.dart';
 export 'furniture/shapes.dart';
 export 'geom.dart';
+export 'market/market.dart';
+export 'net/edit.dart';
+export 'net/message.dart' show Act, Goodbye, Guest, Welcome, maxPlayers, netStamp;
+export 'net/peer.dart';
+export 'net/room.dart';
 export 'mesh_data.dart';
 export 'story/intro.dart';
 export 'story/story.dart';

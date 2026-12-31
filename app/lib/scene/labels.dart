@@ -44,6 +44,9 @@ class Label {
     indices: [0, 1, 2, 0, 2, 3],
   );
 
+  /// Uno sin nada, mientras llega el de verdad.
+  factory Label.empty() => Label._(Node(name: 'rotulo'), 1, 1);
+
   /// Texto con borde, de [height] metros de alto.
   static Future<Label> text(
     Materials materials,

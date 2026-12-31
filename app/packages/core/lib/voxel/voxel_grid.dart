@@ -15,7 +15,7 @@ class BlockCell {
 }
 
 /// Bloques construidos: datos por trozos de 16³, rayos y colisiones. No sabe nada de mallas ni del motor.
-class VoxelGrid implements Obstacle {
+class VoxelGrid implements Obstacle, Water {
   static const chunkSize = 16;
   static const _nx = Grid.x1 - Grid.x0, _ny = Grid.y1 - Grid.y0, _nz = Grid.z1 - Grid.z0;
   static const chunksX = (_nx + 15) ~/ 16, chunksY = (_ny + 15) ~/ 16, chunksZ = (_nz + 15) ~/ 16;
@@ -60,6 +60,15 @@ class VoxelGrid implements Obstacle {
     final code = blockIndex(cell.id);
     if (code < 0 || !_put(x, y, z, BlockModel.value(code, cell.rot))) return false;
     if (placed.length < 8) placed.add(BlockPos(x, y, z));
+    return true;
+  }
+
+  /// Lo mismo con el valor crudo de [valueAt], que es lo que viaja por la red.
+  bool setValue(int x, int y, int z, int v) {
+    if (v != 0 && (v < 4 || v ~/ 4 > blocks.length)) return false;
+    final changed = valueAt(x, y, z) != v;
+    if (!_put(x, y, z, v)) return false;
+    if (changed && v != 0 && placed.length < 8) placed.add(BlockPos(x, y, z));
     return true;
   }
 
@@ -190,7 +199,8 @@ class VoxelGrid implements Obstacle {
         for (var x = x0; x <= x1; x++) {
           final v = valueAt(x, y, z);
           if (v == 0) continue;
-          final boxes = BlockModel.all[v]!.boxes;
+          final model = BlockModel.all[v]!, boxes = model.boxes;
+          if (model.def.liquid) continue;
           for (var i = 0; i < boxes.length; i++) {
             final b = boxes[i];
             if (used == _pool.length) _pool.add(Solid());
@@ -202,6 +212,22 @@ class VoxelGrid implements Obstacle {
         }
       }
     }
+  }
+
+  bool _wet(int x, int y, int z) {
+    final v = valueAt(x, y, z);
+    return v != 0 && BlockModel.all[v]!.def.liquid;
+  }
+
+  @override
+  double surfaceAt(double x, double y, double z) {
+    final cx = x.floor(), cz = z.floor();
+    var cy = y.floor();
+    if (_count == 0 || !_wet(cx, cy, cz)) return double.nan;
+    while (_wet(cx, cy + 1, cz)) {
+      cy++;
+    }
+    return cy + 1.0;
   }
 
   /// Deja en [RayHit.target] el [BlockPos] tocado.
@@ -229,7 +255,7 @@ class VoxelGrid implements Obstacle {
     var tx = _first(x, sx, ray.ox, ix), ty = _first(y, sy, ray.oy, iy), tz = _first(z, sz, ray.oz, iz);
     while (t <= end) {
       final v = valueAt(x, y, z);
-      if (v != 0) {
+      if (v != 0 && (hit.liquids || !BlockModel.all[v]!.def.liquid)) {
         final boxes = BlockModel.all[v]!.boxes;
         var touched = false;
         for (var i = 0; i < boxes.length; i++) {

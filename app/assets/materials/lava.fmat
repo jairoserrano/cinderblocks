@@ -1,0 +1,23 @@
+// Lava: placas oscuras que se mueven despacio sobre un fondo encendido. Sin texturas y barata: ocupa poca pantalla.
+material {
+  name: "Lava",
+  shading_model: unlit,
+  parameters: [
+    { name: "time", type: float, default: 0.0 },
+  ],
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    highp vec3 w = GetWorldPosition();
+    highp float t = material_params.time * 0.35;
+    // En las coladas el dibujo baja.
+    highp vec2 p = w.xz + (w.y + t * 2.5) * vec2(0.55, 0.8) * step(abs(GetWorldNormal().y), 0.5);
+    p += 0.5 * vec2(sin(p.y * 0.8 + t), cos(p.x * 0.7 - t * 0.8));
+    float a = sin(p.x * 1.15 + t) * sin(p.y * 1.05 - t * 0.7), b = sin(p.x * 2.3 - p.y * 1.7 + t * 1.6);
+    float crust = smoothstep(0.10, 0.62, abs(a) + b * 0.16);
+    vec3 c = mix(vec3(1.0, 0.62, 0.10), vec3(0.90, 0.11, 0.015), crust);
+    c = mix(c, vec3(1.0, 0.90, 0.38), smoothstep(0.12, 0.0, abs(a)) * 0.75);
+    material.base_color = vec4(c * (1.0 + 0.08 * sin(t * 4.0)), 1.0);
+  }
+}

@@ -11,6 +11,7 @@ class Quality {
     required this.maxPixelRatio,
     required this.particles,
     required this.viewDistance,
+    required this.landDistance,
     required this.groundSize,
   });
 
@@ -26,6 +27,9 @@ class Quality {
   /// Distancia a la que los vecinos y adornos pequeños dejan de dibujarse.
   final double viewDistance;
 
+  /// Metros desde la costa de un mundo a los que se deja de dibujar su detalle: más lejos, solo la silueta.
+  final double landDistance;
+
   /// Lado mayor de la textura del suelo, en píxeles.
   final int groundSize;
 
@@ -38,6 +42,7 @@ class Quality {
     maxPixelRatio: 2,
     particles: 0.4,
     viewDistance: 45,
+    landDistance: 30,
     groundSize: 1400,
   );
   static const medium = Quality._(
@@ -49,6 +54,7 @@ class Quality {
     maxPixelRatio: 1.5,
     particles: 0.7,
     viewDistance: 60,
+    landDistance: 60,
     groundSize: 2800,
   );
   static const high = Quality._(
@@ -60,6 +66,7 @@ class Quality {
     maxPixelRatio: 2,
     particles: 1,
     viewDistance: 80,
+    landDistance: 96,
     groundSize: 2800,
   );
   static Quality of(QualityTier t) => switch (t) {

@@ -5,6 +5,7 @@ library;
 import 'dart:math' as math;
 
 import '../avatar/look.dart';
+import 'packs.dart';
 
 /// Peinados.
 const hairs = <String, String>{
@@ -38,6 +39,15 @@ const hats = <String, String>{
   'hat_pirate': 'Pirata',
   'hat_flowers': 'Flores',
   'hat_unicorn': 'Unicornio',
+  'hat_builder': 'Casco de obra',
+  'hat_explorer': 'Exploración',
+  'hat_aviator': 'Piloto',
+  'hat_knight': 'Caballería',
+  'hat_horns': 'Cuernos de fuego',
+  'hat_mushroom': 'Seta',
+  'hat_tiara': 'Tiara de luna',
+  'hat_earmuffs': 'Orejeras',
+  'hat_dragon': 'Capucha de dragón',
 };
 
 /// Gafas.
@@ -47,6 +57,8 @@ const glasses = <String, String>{
   'glasses_star': 'Estrellas',
   'glasses_shades': 'De sol',
   'glasses_heart': 'Corazones',
+  'glasses_visor': 'Visor',
+  'glasses_dive': 'De bucear',
 };
 
 /// Lo que se lleva en la espalda.
@@ -58,6 +70,16 @@ const backs = <String, String>{
   'back_cape': 'Capa',
   'back_jetpack': 'Cohete',
   'back_guitar': 'Guitarra',
+  'back_surf': 'Tabla de surf',
+  'back_turtle': 'Caparazón',
+  'back_book': 'Libro gigante',
+  'back_hammer': 'Martillo',
+  'back_net': 'Red de mariposas',
+  'back_broom': 'Escoba',
+  'back_fire': 'Alas de fuego',
+  'back_moon': 'Alas de luna',
+  'back_skis': 'Esquís',
+  'back_teddy': 'Osito',
 };
 
 /// Caras (se dibujan en scene/avatar_textures.dart).
@@ -311,11 +333,11 @@ const _palettes = [
   (0x8C5BFF, 0xFFD23F, 0x23263A, 0xD65BFF, 0x2ED3C6),
 ];
 
-/// Un aspecto al azar que conserva nombre y piel de [look].
-AvatarLook surpriseLook(AvatarLook look, math.Random random) {
+/// Un aspecto al azar que conserva nombre y piel de [look], con los accesorios libres y los de los packs comprados ([owned]).
+AvatarLook surpriseLook(AvatarLook look, math.Random random, [Set<String> owned = const {}]) {
   T any<T>(Iterable<T> all) => all.elementAt(random.nextInt(all.length));
   // La mitad de las veces no lleva: con todo puesto a la vez se pierde la gracia.
-  String maybe(Map<String, String> all) => random.nextBool() ? 'none' : any(all.keys);
+  String maybe(Map<String, String> all) => random.nextBool() ? 'none' : any(all.keys.where((id) => canWear(id, owned)));
   final (shirt, second, pants, shoes, extra) = any(_palettes);
   return look.copyWith(
     face: any(faces.keys),

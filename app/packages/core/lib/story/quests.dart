@@ -3,10 +3,11 @@ import 'dart:math' as math;
 import '../catalog/furniture.dart';
 import '../catalog/npcs.dart';
 import '../events.dart';
+import 'adventure_lines.dart';
 import 'script.dart';
 import 'story.dart';
 
-const blockGoal = 30, starGoal = 8, potGoal = 3;
+const blockGoal = 30, starGoal = 8, potGoal = 3, starHelp = 8;
 
 /// A dónde apunta la flecha.
 sealed class Target {
@@ -43,6 +44,9 @@ class QuestLog {
   /// La fiesta sigue mientras no se vaya de la parcela.
   bool party = false;
 
+  /// La plaza celebra las 32 estrellas; el pueblo está cubierto de ceniza. Los pone la aventura.
+  bool festival = false, gloom = false, victory = false;
+
   /// Vecinos cuyo encargo ya se escuchó.
   final _met = <String>{};
   final _used = <String>{};
@@ -73,7 +77,7 @@ class QuestLog {
         if (total > 0) _starsTotal = total;
       case CheckpointReached(:final index):
         _checkpoint = math.max(_checkpoint, index);
-      case HomeChanged(:final blocks, :final furniture):
+      case HomeChanged(:final blocks, :final furniture, mine: true):
         _blocks = blocks;
         _furniture = {...furniture};
       case FurnitureUsed(:final furniture):
@@ -256,8 +260,11 @@ class QuestLog {
   Target? get target {
     final c = _current;
     switch (c) {
-      case null || QuestId.estrellas:
+      case null:
         return null;
+      case QuestId.estrellas:
+        // Se buscan a ojo, hasta que quedan pocas y la flecha echa una mano.
+        return _starsTotal - _stars <= starHelp ? PlaceTarget.estrella : null;
       case QuestId.inicio:
         return const NpcTarget('lia');
       case QuestId.parcela || QuestId.casa || QuestId.fiesta:
@@ -327,7 +334,8 @@ class QuestLog {
     if (_pages.isEmpty) return null;
     final p = _pages.first, name = heroName().trim();
     return DialogueNode(
-      npc: npcById[_speaker]!,
+      title: npcById[_speaker]!.name,
+      subtitle: npcById[_speaker]!.role,
       text: p.text.replaceAll('{n}', name.isEmpty ? 'tú' : name).replaceAll('{pista}', _clue),
       options: [for (final o in p.options) o.$1],
     );
@@ -336,7 +344,13 @@ class QuestLog {
   /// Elige qué dice y aplica de inmediato el avance: cerrar a medias nunca deja una misión a medias.
   Talk _choose(String npc, int k) {
     Talk pick(List<Talk> a) => a[k % a.length];
-    final met = _finished(QuestId.inicio), over = _finished(QuestId.fiesta);
+    final met = _finished(QuestId.inicio), over = _finished(QuestId.fiesta), extra = adventureLines[npc]!;
+    // Lo que encargan va primero; con ceniza alternan la noticia y lo de siempre.
+    if (mark(npc) == null && met) {
+      if (victory) return pick(extra.victory);
+      if (festival) return pick(extra.festival);
+      if (gloom && k.isEven) return extra.gloom[(k ~/ 2) % extra.gloom.length];
+    }
     switch (npc) {
       case 'lia':
         return _lia(k);

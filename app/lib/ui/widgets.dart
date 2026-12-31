@@ -30,6 +30,8 @@ class IriButton extends StatefulWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
     this.radius = 16,
     this.label,
+    this.focusNode,
+    this.onFocus,
     super.key,
   });
   final VoidCallback? onPressed;
@@ -41,6 +43,11 @@ class IriButton extends StatefulWidget {
   final Color color, ink;
   final EdgeInsets padding;
   final double radius;
+
+  final FocusNode? focusNode;
+
+  /// Al quedar seleccionado con el mando o las flechas.
+  final VoidCallback? onFocus;
 
   /// Para lectores de pantalla cuando el contenido es solo un dibujo.
   final String? label;
@@ -60,6 +67,7 @@ class _IriButtonState extends State<IriButton> {
 
   void _focus(bool on) {
     setState(() => _focused = on);
+    if (on) widget.onFocus?.call();
     if (on) Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 160));
   }
 
@@ -74,6 +82,7 @@ class _IriButtonState extends State<IriButton> {
       child: FocusableActionDetector(
         enabled: on && widget.focusable,
         autofocus: widget.autofocus,
+        focusNode: widget.focusNode,
         mouseCursor: on ? SystemMouseCursors.click : MouseCursor.defer,
         onShowFocusHighlight: _focus,
         onShowHoverHighlight: (h) => setState(() => _hovered = h),

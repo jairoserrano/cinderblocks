@@ -58,7 +58,18 @@ class FurnitureStore implements Obstacle {
   final _bodies = <int, _Body>{};
   final _swings = <_Body>[];
   final _probe = Box();
-  int _next = 1;
+  int _next = 1, _lane = 0;
+
+  /// Jugando con más gente cada cual numera sus muebles en su carril: así nunca hay dos con el mismo número.
+  static const _laneSize = 1 << 20;
+  set lane(int i) {
+    _lane = i;
+    _next = i * _laneSize + 1;
+    for (final uid in items.keys) {
+      if (uid ~/ _laneSize == i) _next = math.max(_next, uid + 1);
+    }
+  }
+
   double _time = 0;
 
   static const _eps = 0.02;
@@ -90,7 +101,7 @@ class FurnitureStore implements Obstacle {
     final def = furnitureById[id];
     if (def == null || items.length >= maxFurniture || !_inGrid(def, x, y, z, rot)) return null;
     final free = uid != null && uid > 0 && !items.containsKey(uid) ? uid : _next;
-    _next = math.max(_next, free + 1);
+    if (free ~/ _laneSize == _lane) _next = math.max(_next, free + 1);
     final canTurnOn = def.action == FurnitureAction.toggle || def.action == FurnitureAction.door;
     final p = Placed(uid: free, id: id, x: x, y: y, z: z, rot: rot, color: color & 0xFFFFFF, on: on && canTurnOn);
     final b = _Body(p, _at(fullBox(def), x, y, z, rot), _shape(id, x, y, z, rot));
@@ -201,6 +212,19 @@ class FurnitureStore implements Obstacle {
       default:
         return false;
     }
+  }
+
+  /// Deja una puerta o un interruptor como lo dejó otra persona; un instrumento, suena.
+  void turn(int uid, {required bool on, required bool back}) {
+    final b = _bodies[uid], action = b?.item.def.action;
+    if (b == null || action != FurnitureAction.play && action != FurnitureAction.toggle && action != FurnitureAction.door) return;
+    if (action != FurnitureAction.play) {
+      b.item
+        ..on = on
+        ..side = back ? -1 : 1;
+      if (action == FurnitureAction.door) _doorway(b);
+    }
+    onChange?.call(uid, b.item);
   }
 
   /// Dónde se acomoda el personaje. En sofás y bancas, el sitio más cercano a [near] la primera vez; después lo conserva.

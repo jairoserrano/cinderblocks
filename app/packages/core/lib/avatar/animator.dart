@@ -42,10 +42,13 @@ class AvatarAnimator {
   /// Cuánto de sentada y de acostada, 0..1.
   double sit = 0, lie = 0;
 
+  /// Cuánto nada, 0..1, y cuánto de tumbada al avanzar.
+  double swim = 0, _prone = 0;
+  bool _swimming = false;
+
   /// Mochila y guitarra atravesarían el respaldo o el colchón.
   bool get hidesBack => lie >= 0.35;
   bool get hidesBulkyBack => hidesBack || sit > 0.35;
-  Posture get posture => _posture;
 
   final math.Random _random;
   final _goal = Float64List(Joint.values.length * 3);
@@ -59,7 +62,9 @@ class AvatarAnimator {
   /// Pisadas dadas desde el principio; sube cuando un pie llega al suelo.
   int steps = 0;
 
-  void setMotion(double speed, {required bool grounded, required double vy}) {
+  void setMotion(double speed, {required bool grounded, required double vy, bool swimming = false}) {
+    _swimming = swimming;
+    if (swimming) grounded = true;
     if (grounded && !_grounded) _land = math.min(1, math.max(0, -_vy) / 14 + 0.25);
     _wantSpeed = speed;
     _grounded = grounded;
@@ -73,6 +78,18 @@ class AvatarAnimator {
     _emoteTime = 0;
   }
 
+  double _slash = -1;
+  static const _slashTime = 0.44;
+
+  /// Un tajo con lo que lleve en la mano derecha. No interrumpe el paso. Devuelve false si no puede.
+  bool slash() {
+    if (_posture != Posture.none || _swimming || _slash >= 0 && _slash < 0.28) return false;
+    _slash = 0;
+    _emote = null;
+    return true;
+  }
+
+  Posture get posture => _posture;
   void setPosture(Posture p) {
     if (p == _posture) return;
     _posture = p;
@@ -88,7 +105,7 @@ class AvatarAnimator {
     _land = damp(_land, 0, 9, dt);
     final next = _phase + dt * (_speed * 1.15 + 1.2 * math.min(1, _speed));
     // Los pies tocan el suelo con las piernas más abiertas: a un cuarto y a tres cuartos de cada ciclo.
-    if (_grounded && _wantSpeed > 0.5 && (next / math.pi - 0.5).floor() != (_phase / math.pi - 0.5).floor()) steps++;
+    if (_grounded && !_swimming && _wantSpeed > 0.5 && (next / math.pi - 0.5).floor() != (_phase / math.pi - 0.5).floor()) steps++;
     _phase = next % _tau;
 
     _locomotion();
@@ -105,6 +122,14 @@ class AvatarAnimator {
         rate = 22;
       }
     }
+    if (_slash >= 0) {
+      _slash += dt;
+      _slash > _slashTime ? _slash = -1 : _swing(_slash);
+      rate = 36;
+    }
+    swim = damp(swim, _swimming ? 1 : 0, 9, dt);
+    _prone = damp(_prone, _swimming && _wantSpeed > 0.4 ? 1 : 0, 6, dt);
+    if (swim > 0.002 && _emote == null) _paddle();
     sit = damp(sit, _posture == Posture.sit ? 1 : 0, 11, dt);
     lie = damp(lie, _posture == Posture.lie ? 1 : 0, 11, dt);
     if (_posture == Posture.lie) _lying += dt;
@@ -121,8 +146,25 @@ class AvatarAnimator {
     rootY = _y - (_hip - _seat) * sit + 0.15 * lie;
     rootZ = 0.87 * lie;
     rootPitch = -math.pi / 2 * lie;
+    final flat = swim * _prone;
+    if (flat > 0.002) {
+      rootPitch += 1.28 * flat;
+      rootY += 0.62 * flat;
+      rootZ -= 0.72 * flat;
+    }
     _back(dt);
     _blink(dt);
+  }
+
+  /// Arriba y atrás, y de golpe hacia delante y al otro lado.
+  void _swing(double t) {
+    final up = t < 0.12, k = up ? 1.0 : math.min(1.0, (_slashTime - t) * 9);
+    _mix(Joint.armR, k, up ? -2.75 : -0.55, 0, up ? -0.35 : 0.42);
+    _mix(Joint.foreR, k, up ? -0.75 : -0.10, 0, 0);
+    _mix(Joint.armL, k * 0.7, up ? 0.35 : -0.5, 0, 0.35);
+    final i = Joint.torso.index * 3;
+    _goal[i] += (up ? -0.10 : 0.20) * k;
+    _goal[i + 1] += (up ? -0.35 : 0.50) * k;
   }
 
   void _set(Joint j, double x, double y, double z) {
@@ -174,6 +216,32 @@ class AvatarAnimator {
     _mix(Joint.head, k, -0.14 * r + 0.20 * f, 0, 0);
     _goalY *= 1 - k;
     _goalSquash += k * 0.04 * r;
+  }
+
+  /// Crol al avanzar; quieta, mueve brazos y piernas para flotar.
+  void _paddle() {
+    final p = _prone, q = 1 - p, t = _time, stroke = t * 6.2, kick = math.sin(t * 13) * 0.3, tread = math.sin(t * 3.4);
+    // Los brazos dan la vuelta entera por encima de la cabeza, uno detrás de otro.
+    double arm(double at) => -(at % _tau);
+    _mix(Joint.armL, swim, p * _wrap(Joint.armL, arm(stroke)) + q * (-0.5 + 0.3 * tread), 0, 0.25 * p + q * (0.9 + 0.25 * tread));
+    _mix(Joint.armR, swim, p * _wrap(Joint.armR, arm(stroke + math.pi)) + q * (-0.5 - 0.3 * tread), 0, -0.25 * p - q * (0.9 - 0.25 * tread));
+    _mix(Joint.foreL, swim, -0.25, 0, 0);
+    _mix(Joint.foreR, swim, -0.25, 0, 0);
+    _mix(Joint.legL, swim, p * kick + q * (-0.3 + 0.35 * tread), 0, 0.08);
+    _mix(Joint.legR, swim, -p * kick + q * (-0.3 - 0.35 * tread), 0, -0.08);
+    _mix(Joint.shinL, swim, 0.15 * p + 0.6 * q, 0, 0);
+    _mix(Joint.shinR, swim, 0.15 * p + 0.6 * q, 0, 0);
+    _mix(Joint.torso, swim, 0, math.sin(stroke) * 0.16 * p, 0);
+    _mix(Joint.head, swim, -0.75 * p, 0, 0);
+    _goalY *= 1 - swim;
+  }
+
+  /// El mismo ángulo, a menos de media vuelta de donde está la articulación: el brazo sigue girando sin volver atrás.
+  double _wrap(Joint j, double angle) {
+    final now = joints[j.index * 3];
+    if (now < -_tau) joints[j.index * 3] = now + _tau;
+    final from = joints[j.index * 3];
+    return angle + ((from - angle) / _tau).round() * _tau;
   }
 
   void _rest() {

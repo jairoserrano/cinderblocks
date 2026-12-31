@@ -28,10 +28,10 @@ double _power(Float64List v, int at, int n, double hz) {
 
 void main() {
   test('las canciones están bien escritas', () {
-    for (final s in songs) {
+    for (final s in [...songs, festival, voyage]) {
       expect(s.arpeggio, hasLength(s.eighths));
       // Do mayor o fa mayor: ninguna nota se sale de la escala.
-      final scale = s.id == 'atardecer' ? {0, 2, 4, 5, 7, 9, 10} : {0, 2, 4, 5, 7, 9, 11};
+      final scale = const {'atardecer', 'mundos'}.contains(s.id) ? {0, 2, 4, 5, 7, 9, 10} : {0, 2, 4, 5, 7, 9, 11};
       for (final (i, (chord, melody)) in s.bars.indexed) {
         for (final n in [...chord, ...melody.map((n) => n.$1)]) {
           expect(scale, contains(n % 12), reason: '${s.id}, compás $i');

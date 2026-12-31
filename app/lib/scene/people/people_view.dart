@@ -22,12 +22,7 @@ class _Person {
   /// Tiempo sin animar, por estar lejos o fuera de cámara.
   double waiting = 0;
 
-  /// Altura del nombre según el sombrero.
-  late final double top = switch (state.npc.look.hat) {
-    'hat_wizard' || 'hat_bunny' || 'hat_unicorn' => 2.85,
-    'none' when state.npc.look.hair != 'hair_spiky' => 2.32,
-    _ => 2.42,
-  };
+  late final double top = PeopleView.nameHeight(state.npc.look);
 }
 
 /// Dibuja a los vecinos con su nombre y sus avisos. Fuera de cámara no se animan y de lejos lo hacen a saltos.
@@ -44,6 +39,13 @@ class PeopleView extends Visual {
   double _time = 0;
 
   static const _nameDistance = 24.0;
+
+  /// Altura del nombre según el sombrero.
+  static double nameHeight(AvatarLook look) => switch (look.hat) {
+    'hat_wizard' || 'hat_bunny' || 'hat_unicorn' => 2.85,
+    'none' when look.hair != 'hair_spiky' => 2.32,
+    _ => 2.42,
+  };
 
   static Future<PeopleView> load(
     Story story,
@@ -81,7 +83,7 @@ class PeopleView extends Visual {
   void update(double dt) {
     _time += dt;
     for (var i = 0; i < _people.length; i++) {
-      final p = _people[i], n = p.state, at = n.pos, near = n.distance < _quality.viewDistance;
+      final p = _people[i], n = p.state, at = n.pos, near = n.mode != NpcMode.dentro && n.distance < _quality.viewDistance;
       final seen = near && _facing.sees(at.x, at.y + 1, at.z);
       if (seen) n.seen = true;
       p.view.node.visible = seen;
@@ -95,6 +97,7 @@ class PeopleView extends Visual {
       }
       p.waiting += dt;
       if (!seen || n.distance > 30 && p.waiting < 0.08) continue;
+      p.view.animator.setMotion(n.speed, grounded: true, vy: 0);
       p.view
         ..place(at.x, at.y, at.z, n.yaw)
         ..update(math.min(p.waiting, 0.1));

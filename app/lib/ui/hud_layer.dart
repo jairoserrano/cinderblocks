@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../game/controls.dart';
 import '../game/hud.dart';
 import '../game/input_mode.dart';
+import 'adventure_panels.dart';
 import 'build_panel.dart';
+import 'shop.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -30,7 +32,15 @@ class HudLayer extends StatelessWidget {
             ),
             Align(
               alignment: Alignment.topCenter,
-              child: _Compass(hud: hud),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  BattlePill(hud.battle),
+                  GamePill(hud.game),
+                  _Together(hud.together),
+                  _Compass(hud: hud),
+                ],
+              ),
             ),
             Align(
               // En un teléfono tumbado, por debajo de la tarjeta de la misión.
@@ -70,14 +80,21 @@ class HudLayer extends StatelessWidget {
             if (mode == InputMode.touch)
               Align(
                 alignment: Alignment(1, build == null ? 1 : 0.35),
-                child: Listener(
-                  onPointerDown: (_) => ui.controls.touchJump(),
-                  child: Container(
-                    width: 84,
-                    height: 84,
-                    decoration: const BoxDecoration(color: IriTheme.paper, shape: BoxShape.circle),
-                    child: const Icon(Icons.keyboard_double_arrow_up_rounded, size: 46, color: IriTheme.grape),
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (build == null)
+                      ValueListenableBuilder(
+                        valueListenable: hud.gear,
+                        builder: (_, g, _) => g.sword && g.shown
+                            ? Padding(
+                                padding: const EdgeInsets.only(bottom: 14),
+                                child: _Thumb(icon: Icons.auto_fix_high_rounded, size: 66, onDown: ui.actions.swing),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    _Thumb(icon: Icons.keyboard_double_arrow_up_rounded, size: 84, onDown: ui.controls.touchJump),
+                  ],
                 ),
               ),
           ],
@@ -85,6 +102,51 @@ class HudLayer extends StatelessWidget {
       ),
     );
   }
+}
+
+/// De quién es la isla y cuánta gente hay, mientras se juega con más gente.
+class _Together extends StatelessWidget {
+  const _Together(this.view);
+  final ValueNotifier<TogetherView> view;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: view,
+    builder: (_, t, _) => !t.active
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Pill(
+              child: Tagged(
+                Icons.groups_rounded,
+                t.phase == LanPhase.visiting
+                    ? 'Isla de ${t.host ?? ''}'
+                    : t.mates.isEmpty
+                    ? 'Isla abierta'
+                    : 'Isla abierta · ${t.mates.length + 1}',
+              ),
+            ),
+          ),
+  );
+}
+
+/// Botón redondo para el pulgar: responde al tocar, no al soltar.
+class _Thumb extends StatelessWidget {
+  const _Thumb({required this.icon, required this.size, required this.onDown});
+  final IconData icon;
+  final double size;
+  final VoidCallback onDown;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (_) => onDown(),
+    child: Container(
+      width: size,
+      height: size,
+      decoration: const BoxDecoration(color: IriTheme.paper, shape: BoxShape.circle),
+      child: Icon(icon, size: size * 0.55, color: IriTheme.grape),
+    ),
+  );
 }
 
 /// Estrellas y misión en curso.
@@ -100,19 +162,30 @@ class _Status extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ValueListenableBuilder(
-          valueListenable: hud.stars,
-          builder: (_, s, _) => Pill(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.star_rounded, color: IriTheme.sun, size: 26),
-                const SizedBox(width: 6),
-                Text('${s.taken} / ${s.total}'),
-              ],
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ValueListenableBuilder(
+              valueListenable: hud.adventure,
+              builder: (_, world, stars) => world == null ? stars! : WorldPill(world),
+              child: ValueListenableBuilder(
+                valueListenable: hud.stars,
+                builder: (_, s, _) => Pill(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.star_rounded, color: IriTheme.sun, size: 26),
+                      const SizedBox(width: 6),
+                      Text('${s.taken} / ${s.total}'),
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
+            const SizedBox(width: 8),
+            const CoinPill(),
+          ],
         ),
         const SizedBox(height: 10),
         ValueListenableBuilder(

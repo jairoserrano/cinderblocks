@@ -15,7 +15,7 @@ class FollowCamera {
   final Pos eye = Pos();
   final Pos focus = Pos();
   final _ray = Ray();
-  final _hit = RayHit();
+  final _hit = RayHit()..liquids = false;
 
   /// Con el zoom al máximo se ve desde los ojos: útil para construir en interiores.
   bool get firstPerson => _distance < 1.7;

@@ -11,16 +11,20 @@ import 'package:vector_math/vector_math.dart' as vm;
 /// VISOR_OUT es la carpeta de salida; al terminar cierra la aplicación.
 /// LIENZO=1600x900 captura a ese tamaño aunque no quepa en la ventana.
 class Shot {
-  const Shot(this.name, this.eye, this.target, [this.before, this.fov = 1]);
+  const Shot(this.name, this.eye, this.target, [this.before, this.fov = 1, this.live]);
   final String name;
   final (double, double, double) eye, target;
   final void Function()? before;
   final double fov;
+
+  /// Cámara que se mueve con la escena; manda sobre [eye] y [target].
+  final ((double, double, double), (double, double, double)) Function()? live;
 }
 
 final _dir = Platform.environment['VISOR_OUT'] ?? Directory.systemTemp.path;
 void log(Object s) {
   debugPrint('VISOR $s');
+  Directory(_dir).createSync(recursive: true);
   File('$_dir/visor.log').writeAsStringSync('$s\n', mode: FileMode.append);
 }
 
@@ -65,8 +69,14 @@ class _ViewerState extends State<_Viewer> {
 
   Future<void> _run() async {
     await Future<void>.delayed(const Duration(seconds: 3));
+    // SOLO=texto,texto guarda solo las tomas cuyo nombre los contiene; las demás se preparan igual.
+    final only = Platform.environment['SOLO']?.split(',');
     for (final s in widget.shots) {
       s.before?.call();
+      if (only != null && !only.any(s.name.contains)) {
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        continue;
+      }
       setState(() => _now = s);
       await Future<void>.delayed(const Duration(milliseconds: 500));
       _raster.clear();
@@ -98,11 +108,10 @@ class _ViewerState extends State<_Viewer> {
             widget.tick((t - _last).clamp(0, 0.1));
             _last = t;
           },
-          cameraBuilder: (_) => PerspectiveCamera(
-            fovRadiansY: _now.fov,
-            position: vm.Vector3(_now.eye.$1, _now.eye.$2, _now.eye.$3),
-            target: vm.Vector3(_now.target.$1, _now.target.$2, _now.target.$3),
-          ),
+          cameraBuilder: (_) {
+            final (e, t) = _now.live?.call() ?? (_now.eye, _now.target);
+            return PerspectiveCamera(fovRadiansY: _now.fov, position: vm.Vector3(e.$1, e.$2, e.$3), target: vm.Vector3(t.$1, t.$2, t.$3));
+          },
         ),
       ),
     ),

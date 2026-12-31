@@ -1,4 +1,7 @@
+import 'dart:ui' show FramePhase;
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_scene/scene.dart' hide Material;
 import 'package:material_ui/material_ui.dart';
@@ -27,7 +30,35 @@ void main(List<String> args) {
     quality: quality,
     controls: Controls(tv: tv),
   )..load();
+  if (kProfileMode) _logPace(game);
   runApp(CinderblocksApp(game: game));
+}
+
+/// En las versiones de prueba apunta la fluidez cada medio minuto: `adb logcat -d | grep ritmo` mide una partida real sin tocarla.
+void _logPace(Game game) {
+  final gaps = <int>[];
+  var last = 0, slow = 0, since = 0;
+  SchedulerBinding.instance.addTimingsCallback((frames) {
+    for (final f in frames) {
+      final t = f.timestampInMicroseconds(FramePhase.rasterFinish);
+      if (since == 0) since = t;
+      // Más de un segundo sin dibujar es una pausa, no un tirón.
+      if (last > 0 && t - last < 1000000) {
+        gaps.add(t - last);
+        if (t - last > 34000) slow++;
+      }
+      last = t;
+      if (t - since < 30000000 || gaps.isEmpty) continue;
+      final mean = gaps.reduce((a, b) => a + b) / gaps.length;
+      gaps.sort();
+      debugPrint(
+        'ritmo: ${(1e6 / mean).toStringAsFixed(0)} fps, peor ${gaps.last ~/ 1000} ms, $slow lentos de ${gaps.length}, ${game.hud.mode.value.name} ${game.hud.adventure.value?.place ?? 'pueblo'}',
+      );
+      gaps.clear();
+      slow = 0;
+      since = t;
+    }
+  });
 }
 
 class CinderblocksApp extends StatelessWidget {

@@ -6,6 +6,7 @@ import '../catalog/lot.dart';
 import '../events.dart';
 import '../furniture/furniture_store.dart';
 import '../geom.dart';
+import '../net/edit.dart';
 import '../player/player.dart';
 import '../voxel/voxel_grid.dart';
 import '../world/world_sim.dart';
@@ -67,6 +68,12 @@ class Builder {
 
   Tool tool = const BlockTool('planks');
   final BuildPlan plan = BuildPlan();
+
+  /// De visita: lo que se construye no es la casa propia.
+  bool visiting = false;
+
+  /// Recibe cada cambio hecho aquí, para contárselo a quien juegue en la misma isla.
+  void Function(List<Edit> edits)? onEdits;
   int _turn = 0, _lotBlocks = 0;
   final _history = <List<_Op>>[];
   final _hit = RayHit();
@@ -180,6 +187,7 @@ class Builder {
         final p = furniture.add(id: plan.id, x: plan.x, y: plan.y, z: plan.z, rot: plan.rot, color: plan.color);
         if (p == null) return 'No cabe ahí';
         _record([_FurnitureOp(p, added: true)], Cue.place);
+        onEdits?.call([FurnitureAdded.of(p)]);
       case PlanKind.remove:
         _commit(plan.uid < 0 ? [_erase(plan.cell)] : _removal(plan.uid), Cue.remove);
       case PlanKind.none:
@@ -190,9 +198,8 @@ class Builder {
 
   bool undo() {
     if (_history.isEmpty) return false;
-    for (final o in _history.removeLast().reversed) {
-      _apply(o, back: true);
-    }
+    final told = [for (final o in _history.removeLast().reversed) ?_apply(o, back: true)];
+    onEdits?.call(told);
     events.emit(const Moment(Cue.remove));
     _announce();
     return true;
@@ -209,14 +216,15 @@ class Builder {
     final x0 = math.max(Lot.x0, math.min(Lot.x1 - 4 - p.w, Lot.x0 + (Lot.x1 - Lot.x0 - p.w) ~/ 2));
     final z0 = Lot.z0 + (Lot.z1 - Lot.z0 - p.d) ~/ 2;
     final ops = [..._lotOps(), for (final b in p.blocks) _BlockOp(x0 + b.x, Lot.y + b.y, z0 + b.z, null, BlockCell(b.id, b.rot))];
-    for (final o in ops) {
-      _apply(o);
-    }
+    final told = [for (final o in ops) ?_apply(o)];
     for (final f in p.furniture) {
       final item = furniture.add(id: f.id, x: x0 + f.x, y: Lot.y + f.y, z: z0 + f.z, rot: f.rot, color: f.color ?? furnitureById[f.id]?.color ?? 0xffffff);
-      if (item != null) ops.add(_FurnitureOp(item, added: true));
+      if (item == null) continue;
+      ops.add(_FurnitureOp(item, added: true));
+      told.add(FurnitureAdded.of(item));
     }
     _record(ops, Cue.quest);
+    onEdits?.call(told);
   }
 
   // ---------------------------------------------------------------- planes
@@ -390,10 +398,9 @@ class Builder {
   }
 
   void _commit(List<_Op> ops, Cue cue) {
-    for (final o in ops) {
-      _apply(o);
-    }
+    final told = [for (final o in ops) ?_apply(o)];
     _record(ops, cue);
+    onEdits?.call(told);
   }
 
   void _record(List<_Op> ops, Cue cue) {
@@ -403,17 +410,88 @@ class Builder {
     _announce();
   }
 
-  void _apply(_Op o, {bool back = false}) {
+  /// Devuelve lo que cambió, o null si no pudo ser.
+  Edit? _apply(_Op o, {bool back = false}) {
     switch (o) {
       case _BlockOp(:final x, :final y, :final z):
-        final had = voxels.get(x, y, z) != null;
-        final next = back ? o.before : o.after;
-        if (voxels.set(x, y, z, next) && Lot.contains(x + 0.5, z + 0.5)) _lotBlocks += (next == null ? 0 : 1) - (had ? 1 : 0);
+        final before = voxels.valueAt(x, y, z);
+        if (!voxels.set(x, y, z, back ? o.before : o.after)) return null;
+        _count(x, z, before, voxels.valueAt(x, y, z));
+        return BlockEdit(x, y, z, voxels.valueAt(x, y, z));
       case _FurnitureOp(:final item, :final added) when added != back:
-        furniture.add(uid: item.uid, id: item.id, x: item.x, y: item.y, z: item.z, rot: item.rot, color: item.color, on: item.on);
+        final p = furniture.add(uid: item.uid, id: item.id, x: item.x, y: item.y, z: item.z, rot: item.rot, color: item.color, on: item.on);
+        return p == null ? null : FurnitureAdded.of(p);
       case _FurnitureOp(:final item):
-        furniture.remove(item.uid);
+        return furniture.remove(item.uid) == null ? null : FurnitureRemoved(item.uid);
     }
+  }
+
+  void _count(int x, int z, int before, int after) {
+    if (Lot.contains(x + 0.5, z + 0.5)) _lotBlocks += (after == 0 ? 0 : 1) - (before == 0 ? 0 : 1);
+  }
+
+  // ---------------------------------------------------------------- con más gente
+
+  /// Pone tal cual lo que otra persona hizo.
+  void receive(List<Edit> edits) {
+    if (edits.isEmpty) return;
+    edits.forEach(_place);
+    if (edits.any((e) => e is! FurnitureTurned)) _announce();
+  }
+
+  bool _place(Edit e) {
+    switch (e) {
+      case BlockEdit(:final x, :final y, :final z, :final value):
+        final before = voxels.valueAt(x, y, z);
+        if (!voxels.setValue(x, y, z, value)) return false;
+        _count(x, z, before, value);
+      case FurnitureAdded(:final uid, :final id, :final x, :final y, :final z, :final rot, :final color, :final on):
+        return furniture.items.containsKey(uid) || furniture.add(uid: uid, id: id, x: x, y: y, z: z, rot: rot, color: color, on: on) != null;
+      case FurnitureRemoved(:final uid):
+        furniture.remove(uid);
+      case FurnitureTurned(:final uid, :final on, :final back):
+        furniture.turn(uid, on: on, back: back);
+    }
+    return true;
+  }
+
+  /// Lo que pide una visita, revisado: se pone lo que valga y de lo demás se dice cómo estaba.
+  /// Sin [building] solo valen las puertas y los interruptores.
+  ({List<Edit> done, List<Edit> undo}) review(List<Edit> edits, {required bool building}) {
+    final done = <Edit>[], undo = <Edit>[];
+    for (final e in edits) {
+      if (_fair(e, building) && _place(e)) {
+        done.add(e);
+      } else if (e is BlockEdit) {
+        undo.add(BlockEdit(e.x, e.y, e.z, voxels.valueAt(e.x, e.y, e.z)));
+      } else if (e is FurnitureAdded) {
+        undo.add(FurnitureRemoved(e.uid));
+      } else if (e is FurnitureRemoved) {
+        if (furniture.items[e.uid] case final p?) undo.add(FurnitureAdded.of(p));
+      }
+    }
+    if (done.any((e) => e is! FurnitureTurned)) _announce();
+    return (done: done, undo: undo);
+  }
+
+  bool _fair(Edit e, bool building) => switch (e) {
+    FurnitureTurned() => true,
+    _ when !building => false,
+    BlockEdit(value: 0) || FurnitureRemoved() => true,
+    BlockEdit(:final x, :final y, :final z, :final value) =>
+      Grid.contains(x, y, z) && (voxels.valueAt(x, y, z) == 0 || voxels.valueAt(x, y, z) == value) && world.canBuild(x, y, z) == null,
+    FurnitureAdded(:final x, :final y, :final z) => world.canBuild(x.floor(), (y + _eps).floor(), z.floor()) == null,
+  };
+
+  /// Los muebles con su número, para que en las dos islas sean los mismos.
+  List<Edit> get furnishings => [for (final p in furniture.items.values) FurnitureAdded.of(p)];
+
+  /// Cambia toda la casa por otra. [blocks] como lo guarda la cuadrícula.
+  void move(Object? blocks, List<Edit> furnishings) {
+    voxels.load(blocks);
+    furniture.clear();
+    furnishings.whereType<FurnitureAdded>().forEach(_place);
+    reset();
   }
 
   void _announce() {
@@ -421,7 +499,7 @@ class Builder {
     for (final p in furniture.items.values) {
       if (Lot.contains(p.x, p.z)) counts[p.id] = (counts[p.id] ?? 0) + 1;
     }
-    events.emit(HomeChanged(_lotBlocks, counts));
+    events.emit(HomeChanged(_lotBlocks, counts, mine: !visiting));
   }
 
   static double _length(double x, double y, double z) => math.sqrt(x * x + y * y + z * z);

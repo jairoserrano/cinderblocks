@@ -12,7 +12,7 @@ enum BlockCategory {
 }
 
 class BlockDef {
-  const BlockDef(this.id, this.label, this.category, {this.shape = BlockShape.cube, this.glass = false, this.glow = false});
+  const BlockDef(this.id, this.label, this.category, {this.shape = BlockShape.cube, this.glass = false, this.glow = false, this.liquid = false});
   final String id, label;
   final BlockCategory category;
   final BlockShape shape;
@@ -22,6 +22,9 @@ class BlockDef {
 
   /// Brilla con luz propia.
   final bool glow;
+
+  /// No se pisa: se nada.
+  final bool liquid;
 }
 
 const blocks = <BlockDef>[
@@ -32,7 +35,7 @@ const blocks = <BlockDef>[
   BlockDef('log', 'Tronco', BlockCategory.natural),
   BlockDef('leaves', 'Hojas', BlockCategory.natural),
   BlockDef('snow', 'Nieve', BlockCategory.natural),
-  BlockDef('water_ice', 'Hielo', BlockCategory.natural, glass: true),
+  BlockDef('water_ice', 'Agua', BlockCategory.natural, glass: true, liquid: true),
   BlockDef('planks', 'Madera clara', BlockCategory.casa),
   BlockDef('planks_dark', 'Madera oscura', BlockCategory.casa),
   BlockDef('brick', 'Ladrillo', BlockCategory.casa),
@@ -63,6 +66,7 @@ const blocks = <BlockDef>[
   BlockDef('stone_stairs', 'Escalera de piedra', BlockCategory.casa, shape: BlockShape.stairs),
   BlockDef('roof_red_stairs', 'Techo rojo inclinado', BlockCategory.casa, shape: BlockShape.stairs),
   BlockDef('roof_blue_stairs', 'Techo azul inclinado', BlockCategory.casa, shape: BlockShape.stairs),
+  BlockDef('ice', 'Hielo', BlockCategory.natural, glass: true),
 ];
 
 /// Posición en [blocks], o -1.

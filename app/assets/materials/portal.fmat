@@ -1,0 +1,22 @@
+// Portal: un remolino de luz del color de su mundo (el de cada copia). Sin texturas.
+material {
+  name: "Portal",
+  shading_model: unlit,
+  parameters: [
+    { name: "time", type: float, default: 0.0 },
+  ],
+}
+
+fragment {
+  void Surface(inout MaterialInputs material) {
+    highp vec2 p = GetUV0() * 2.0 - 1.0;
+    highp float t = material_params.time, r = length(p);
+    float a = atan(p.y, p.x), arms = sin(a * 3.0 + r * 7.0 - t * 2.4), fine = sin(a * 5.0 - r * 11.0 - t * 3.6);
+    vec3 tint = GetVertexColor().rgb;
+    vec3 c = mix(tint * 0.42 + vec3(0.05, 0.02, 0.12), tint, smoothstep(-0.6, 0.7, arms));
+    c = mix(c, vec3(1.0), smoothstep(0.72, 1.0, arms * 0.75 + fine * 0.35) * 0.55);
+    c = mix(vec3(1.0, 0.98, 0.92), c, smoothstep(0.02, 0.42, r));
+    c += tint * smoothstep(0.78, 1.0, r) * 0.6;
+    material.base_color = vec4(c, 1.0);
+  }
+}

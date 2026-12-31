@@ -1,7 +1,7 @@
 name: cinderblocks
 description: "Cinderblocks: una isla de bloques para explorar, construir y decorar."
 publish_to: 'none'
-version: 0.2.0+2
+version: 0.8.0+10
 
 environment:
   sdk: ^3.14.4
@@ -45,6 +45,7 @@ flutter:
     - assets/textures/
     - assets/thumbs/
     - assets/thumbs/blocks/
+    - assets/thumbs/cats/
   fonts:
     - family: Fredoka
       fonts:

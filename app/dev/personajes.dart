@@ -34,6 +34,13 @@ void main() => runViewer(() async {
     ],
     'caras': [for (final (i, f) in faces.keys.indexed) plain(i).copyWith(face: f)],
   };
+  rows['tienda'] = [
+    for (final (i, p) in packs.indexed) plain(i).copyWith(hair: const ['hair_waist', 'hair_ponytail', 'hair_bob', 'hair_twintails'][i % 4]).dressed(p.look),
+  ];
+  rows['nuevos'] = [
+    for (final (i, p) in packs.skip(packs.length - 4).indexed)
+      plain(i + 3).copyWith(hair: const ['hair_long', 'hair_waist', 'hair_bob', 'hair_twintails'][i]).dressed(p.look),
+  ];
   final views = <String, List<AvatarView>>{};
   for (final (r, MapEntry(:key, value: looks)) in rows.entries.indexed) {
     views[key] = [];
@@ -71,7 +78,14 @@ void main() => runViewer(() async {
     scene,
     (double dt) => views.values.expand((v) => v).forEach((v) => v.update(dt)),
     [
-      row('trajes', 'trajes'),
+      row('tienda', 'tienda'),
+      row('tienda-izq', 'tienda', near: 0.5, y: 1.05, side: -0.4),
+      row('tienda-cara', 'tienda', y: 1.5, near: 0.36),
+      row('tienda-espalda', 'tienda', before: () => turn('tienda', math.pi - 0.45)),
+      row('nuevos', 'nuevos', y: 1.15, near: 0.5),
+      row('nuevos-lado', 'nuevos', y: 1.15, near: 0.5, before: () => turn('nuevos', 0.9)),
+      row('nuevos-espalda', 'nuevos', y: 1.15, near: 0.5, before: () => turn('nuevos', math.pi - 0.4)),
+      row('trajes', 'trajes', before: () => turn('tienda', 0)),
       row('vecinos', 'vecinos'),
       row('pelos', 'pelos'),
       row('pelos-espalda', 'pelos', before: () => turn('pelos', math.pi - 0.35)),

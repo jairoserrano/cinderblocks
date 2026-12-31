@@ -1013,6 +1013,93 @@ def hat_unicorn():
             solid(base, 'White', 160, .014, head)]
 
 
+# Los de la tienda (core/catalog/packs.dart)
+def smooth(x):
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
+
+
+def on_bowl(a, y, off=0.):
+    """Punto sobre el cráneo con rumbo a y altura y, y su normal."""
+    d = np.array([math.sin(a), 0, math.cos(a)])
+    t = 0.
+    for _ in range(40):
+        t += max(.0005, (off - float(bowl((np.array(d[0] * t), np.array(y), np.array(d[2] * t))))) * .8)
+    q = np.array([d[0] * t, y, d[2] * t])
+    n = np.array([(q[i] - HEAD_C[i]) / HEAD_H[i] ** 2 for i in range(3)])
+    return q, n / np.linalg.norm(n)
+
+
+def hat_builder():
+    ridge = lambda p: smax(dome(p, .088, lift=.10), np.minimum(np.abs(p[0]) - .040, np.abs(np.abs(p[0]) - .135) - .016), .012)
+
+    def brim(p):
+        y = p[1] - (.440 - .30 * np.clip(p[2] - .26, 0, 1) * .5)
+        return smax((L(p[0] / .405, (p[2] - .055) / .455) - 1) * .40, np.abs(y) - .015, .018)
+    badge = lambda p: smax(cyl(p, (0, .575, .36), .058, .08, 2, .01), np.abs(bowl(p) - .092) - .012, .006)
+    return [solid(lambda p: dome(p, .066, lift=.10), 'Tint', 1000, .016, head), solid(ridge, 'TintDark', 700, .012, head), solid(brim, 'Tint', 600, .013, head),
+            solid(badge, 'White', 200, .008)]
+
+
+def hat_explorer():
+    def brim(p):
+        r = L(p[0], p[2] * 1.04)
+        return smax(r - .55, np.abs(p[1] - (.470 - .34 * np.clip(r - .30, 0, 1))) - .016, .02)
+    leaf = lambda p: many([ell(p, (.335, .60, .10), (.018, .105, .050), frame((.10, 1, -.25), (1, 0, 0))), ell(p, (.350, .58, .16), (.016, .075, .038), frame((.10, 1, .55), (1, 0, 0)))], .006)
+    knob = lambda p: ell(p, (0, .725, 0), (.05, .03, .05))
+    return [solid(lambda p: dome(p, .060, lift=.20), 'Tint', 1000, .016, head), solid(lambda p: band_y(p, .455, .535, .078), 'TintDark', 600, .012, head),
+            solid(brim, 'Tint', 750, .015, head), solid(knob, 'TintDark', 140, .010), solid(leaf, 'Leaf', 240, .009)]
+
+
+def hat_aviator():
+    q = lambda p: (np.abs(p[0]), p[1], p[2])
+    seam = lambda p: smax(dome(p, .070), np.minimum(np.abs(p[0]) - .013, np.abs(p[2] + .02) - .013), .008)
+    z = lambda p: p[2] - (.355 - .70 * np.clip(p[0] - .10, -.1, 1) ** 2)
+    ring = lambda p: L(L(q(p)[0] - .118, p[1] - .545) - .088, z(q(p))) - .024
+    lens = lambda p: smax(L(q(p)[0] - .118, p[1] - .545) - .085, np.abs(z(q(p)) + .004) - .012, .008)
+    gl = lambda p: many([cone((q(p)[0], p[1], p[2]), (.150 + i * .03, .52 + i * .012, .372), (.165 + i * .03, .575 + i * .004, .372), .007, .007) for i in range(2)], .001)
+    fur = lambda p: band_y(p, YB - .02, .455, .082, .03)
+    return [solid(lambda p: dome(p, .058), 'Tint', 1000, .016, head), solid(seam, 'TintDark', 420, .010, head), solid(fur, 'White', 550, .014, head),
+            solid(lambda p: band_y(p, .515, .575, .074), 'Dark', 420, .012, head), solid(ring, 'Gold', 700, .010), solid(lens, 'Blue', 260, .010), solid(gl, 'White', 80, .006)]
+
+
+def hat_knight():
+    band = lambda p: band_y(p, YB - .01, .475, .080, .018)
+    crest = lambda p: smax(dome(p, .092), np.abs(p[0]) - .026, .012)
+    visor = lambda p: smax(smax(smax(dome(p, .098), .505 - p[1] + .10 * p[2], .012), p[1] - .655, .012), .02 - p[2], .02)
+    slits = lambda p: smax(smax(np.abs(dome(p, .100)) - .012, np.minimum(np.abs(p[1] - .555), np.abs(p[1] - .605)) - .010, .006), np.maximum(np.abs(p[0]) - .16, .1 - p[2]), .008)
+    plume = lambda p: many([ell(p, c, h) for c, h in (((0, .77, -.02), (.045, .085, .070)), ((0, .84, -.09), (.055, .095, .085)), ((0, .82, -.20), (.055, .090, .085)), ((0, .72, -.29), (.050, .085, .070)), ((0, .61, -.35), (.040, .075, .055)))], .035)
+    bolts = lambda p: ball((np.abs(p[0]), p[1], p[2]), (.392, .535, .02), .040)
+    return [solid(lambda p: dome(p, .064), 'Tint', 1000, .016, head), solid(band, 'Gold', 600, .012, head), solid(crest, 'Gold', 380, .011, head), solid(visor, 'Tint', 700, .013, head),
+            solid(slits, 'Dark', 260, .008, head), solid(plume, 'Red', 620, .014), solid(bolts, 'Gold', 160, .011)]
+
+
+def hat_horns():
+    q = lambda p: (np.abs(p[0]), p[1], p[2])
+    H = [(.185, .555, .02, .072), (.275, .675, .035, .058), (.325, .800, .025, .041), (.300, .915, -.005, .024), (.245, .985, -.03, .006)]
+
+    def horn(p):
+        return path(q(p), H, .02) + .006 * np.cos(p[1] * 70) * np.clip((.90 - p[1]) * 6, 0, 1)
+    fire = lambda p: many([cone(p, (0, .650, .155), (.0, .84, .13), .058, .008), cone(p, (-.05, .650, .15), (-.085, .77, .14), .040, .006), cone(p, (.05, .650, .15), (.085, .77, .14), .040, .006)], .02)
+    core = lambda p: cone(p, (0, .650, .185), (0, .765, .165), .040, .006)
+    return [solid(headband, 'Dark', 700, .013, head), solid(horn, 'Tint', 1000, .011, head), solid(fire, 'Flame', 420, .011, head), solid(core, 'Gold', 140, .010, head)]
+
+
+def hat_mushroom():
+    C, R_ = (0, .47, -.01), (.52, .37, .50)
+    cap = lambda p: smax(ell(p, C, R_), .452 - p[1] - .05 * np.clip(L(p[0], p[2]) - .32, 0, 1), .035)
+    under = lambda p: smax(L(p[0], p[2]) - .475, np.abs(p[1] - .452) - .022 - .006 * np.cos(np.arctan2(p[0], p[2]) * 22), .015)
+    dots = []
+    for a, e, r in ((.25, 34, .080), (-.75, 28, .062), (1.25, 30, .070), (2.2, 40, .078), (3.3, 28, .066), (-1.75, 42, .072), (-2.6, 24, .055), (.7, 66, .062), (-.35, 74, .050)):
+        e = math.radians(e)
+        v = np.array([math.sin(a) * math.cos(e), math.sin(e), math.cos(a) * math.cos(e)])
+        c = np.array(C) + v / np.linalg.norm(v / np.array(R_))
+        n = (c - np.array(C)) / np.array(R_) ** 2
+        n /= np.linalg.norm(n)
+        dots.append((c, frame(n, (0, .3, 1) if abs(n[2]) < .9 else (1, 0, 0)), (r, .020, r)))
+    return [solid(cap, 'Tint', 1400, .018, head), solid(under, 'White', 500, .014, head), solid(lambda p: many([ell(p, c, h, f) for c, f, h in dots], .001), 'White', 800, .011)]
+
+
 # ---- Gafas ---------------------------------------------------------------------------------------------------
 GZ = .296
 
@@ -1041,7 +1128,17 @@ def build_glasses():
     g = glasses(d, y=ey + .035, frame_w=.013, lens='Dark', depth=.018)
     glint = lambda p: many([extr(np.abs(p[0] - x + (p[1] - ey) * .55) - w, p[1] - ey, .038, .004) for x, w in ((-.155, .011), (-.125, .005), (.095, .011), (.125, .005))], .001)
     g.append(solid(lambda p: extr(glint(p), p[2] - GZ - .006, .003, .002), 'White', 160, .005))
-    for n, parts in (('round', r), ('star', s), ('shades', g), ('heart', h)):
+    # las de la tienda: visor de videojuegos y máscara de bucear
+    wrap = lambda th, w, z0, hh: (lambda p: smax(smax(np.abs(head(p) - th) - w, np.abs(p[1] - .258) - hh, .022), z0 - p[2], .02))
+    v = [solid(wrap(.034, .016, -.03, .066), 'Dark', 800, .011, head), solid(wrap(.050, .010, .09, .040), 'Tint', 500, .009, head),
+         solid(lambda p: smax(wrap(.062, .004, .1, .034)(p), np.abs(p[0] + .13 + (p[1] - .258) * .6) - .014, .004), 'White', 90, .006)]
+    mask = lambda p: extr(np.abs(p[0]) - .225, p[1] - .262, .105, .075)
+    m = [solid(lambda p: extr(np.abs(mask(p) - .012) - .020, p[2] - .272, .052, .014), 'Tint', 1000, .010, head),
+         solid(lambda p: extr(mask(p) - .004, p[2] - .312, .006, .003), 'Glass', 360, .008),
+         solid(lambda p: band_y((p[0], p[1], np.minimum(p[2], .2)), .235, .285, .030) + 10 * np.clip(p[2] - .19, 0, 1), 'Dark', 420, .011, head),
+         solid(lambda p: path(p, [(.285, .115, .245, .022), (.375, .150, .130, .022), (.402, .300, .060, .022), (.405, .660, .020, .022)], .02), 'Tint', 420, .011),
+         solid(lambda p: many([cyl(p, (.405, .655, .02), .031, .030, 1, .008), cyl(p, (.405, .715, .018), .024, .030, 1, .008)], .002), 'Red', 200, .010)]
+    for n, parts in (('round', r), ('star', s), ('shades', g), ('heart', h), ('visor', v), ('dive', m)):
         node('glasses_' + n, mesh=build_mesh('glasses_' + n, parts))
 
 
@@ -1197,18 +1294,183 @@ def back_guitar():
             solid(pick, 'Dark', 240, .008), solid(strings, 'Grey', 120, .0035), solid(dots, 'White', 60, .004), solid(band, 'Dark', 700, .013, torso)]
 
 
+# De la tienda
+def slung(c, deg):
+    """Ejes de algo que cruza la espalda en diagonal: x a lo ancho, y a lo largo, z hacia el cuerpo."""
+    u = np.array([math.sin(math.radians(deg)), math.cos(math.radians(deg)), 0])
+    fr = np.stack([np.array([u[1], -u[0], 0]), u, np.array([0, 0, 1.])], -1)
+
+    def belt(p):
+        return smax(torso(p) - .017, np.abs(p[0] * u[1] - (p[1] - .27) * u[0]) - .028, .012)
+    return (lambda g: (lambda p: g(rot_inv([p[i] - c[i] for i in range(3)], fr)))), solid(belt, 'Dark', 650, .013, torso)
+
+
+def back_surf():
+    at, belt = slung((0, .24, -.265), -24)
+    w = lambda l: .185 * np.maximum(1 - np.abs(np.clip(l[1] / .70, -1, 1)) ** 2.4, 0) ** .8
+    board = lambda g, h, z=0.: (lambda l: smax((np.abs(l[0]) - w(l) + g) * .8, np.abs(l[2] + z - .05 * l[1] ** 2) - h, .014))
+    stripe = lambda l: smax(board(.010, .010, .024)(l), np.abs(np.abs(l[0]) - .045) - .016, .004)
+    wave = lambda l: smax(board(.004, .009, .024)(l), l[1] + .22 + .05 * np.sin(l[0] * 24), .006)
+    fin = lambda l: extr(poly2(l[1], l[2], [(-.60, -.01), (-.42, -.01), (-.56, -.13), (-.62, -.14)]), l[0], .012, .005)
+    return [solid(at(board(0, .024)), 'Tint', 900, .013), solid(at(stripe), 'White', 260, .008), solid(at(wave), 'TintDark', 300, .009), solid(at(fin), 'Dark', 120, .008), belt]
+
+
+def back_turtle():
+    C, H = (0, .225, -.165), (.265, .305, .215)
+    shell = lambda p: smax(ell(p, C, H), p[2] + .150, .03)
+    plates = []
+    for x, y, r in ((0, 0, .098), (0, .165, .074), (0, -.165, .074), (.145, .085, .074), (-.145, .085, .074), (.145, -.085, .074), (-.145, -.085, .074)):
+        z = -math.sqrt(max(0, 1 - (x / H[0]) ** 2 - (y / H[1]) ** 2)) * H[2]
+        n = np.array([x / H[0] ** 2, y / H[1] ** 2, z / H[2] ** 2])
+        n /= np.linalg.norm(n)
+        plates.append((np.array(C) + [x, y, z], frame(n, (0, 1, 0)), (r, .022, r)))
+    rim = lambda p: L((L(p[0] / H[0], (p[1] - C[1]) / H[1]) - 1.02) * .28, p[2] + .160) - .030
+    return [solid(shell, 'Tint', 650, .016), solid(lambda p: many([ell(p, c, h, f) for c, f, h in plates], .001), 'TintDark', 700, .011), solid(rim, 'Gold', 600, .012), solid(strap, 'TintDark', 650, .014, torso)]
+
+
+def back_book():
+    cover = lambda p: np.minimum(np.minimum(box(p, (0, .25, -.205), (.215, .265, .014), .010), box(p, (0, .25, -.345), (.215, .265, .014), .010)), box(p, (-.205, .25, -.275), (.018, .265, .084), .012))
+    pages = lambda p: box(p, (.008, .25, -.275), (.190, .242, .060), .008) + .0025 * np.cos(p[2] * 330)
+    star = lambda p: extr(poly2(p[0], p[1], star_pts((.01, .27), .105, .050)), p[2] + .360, .010, .005)
+    corner = lambda p: smax(box((np.abs(p[0] - .005), np.abs(p[1] - .25), p[2]), (.185, .235, -.350), (.040, .040, .014), .006), .36 - np.abs(p[0] - .005) - np.abs(p[1] - .25), .004)
+    mark = lambda p: box(p, (.09, -.045, -.275), (.026, .070, .006), .004)
+    return [solid(cover, 'Tint', 700, .012), solid(pages, 'White', 300, .013), solid(star, 'Gold', 180, .008), solid(corner, 'Gold', 200, .008), solid(mark, 'Red', 60, .008), solid(strap, 'TintDark', 650, .014, torso)]
+
+
+def back_hammer():
+    at, belt = slung((.02, .22, -.265), -36)
+    handle = lambda l: cyl(l, (0, 0, 0), .028, .56, 1, .012)
+    top = lambda l: box(l, (0, .54, 0), (.215, .098, .092), .026)
+    rings = lambda l: many([box(l, (s * .150, .54, 0), (.024, .108, .102), .018) for s in (-1, 1)] + [cyl(l, (0, -.53, 0), .042, .045, 1, .014), cyl(l, (0, .41, 0), .042, .030, 1, .012)], .001)
+    return [solid(at(handle), 'Wood', 260, .011), solid(at(top), 'Grey', 420, .013), solid(at(rings), 'Tint', 700, .010), belt]
+
+
+def back_net():
+    at, belt = slung((.02, .22, -.255), -34)
+    pole = lambda l: cyl(l, (0, -.06, 0), .019, .56, 1, .008)
+    ring = lambda l: L(L(l[0], l[1] - .665) - .170, l[2]) - .016
+    net = lambda l: smax(np.abs(L(l[0], l[1] - .665, l[2] * .62) - .165) - .007, l[2], .006)
+    q = lambda l: (np.abs(l[0] - .02), l[1], l[2])
+    fly = lambda l: many([ell(q(l), (.045, .74, -.285), (.046, .040, .010)), ell(q(l), (.036, .685, -.285), (.032, .030, .010))], .008)
+    bug = lambda l: ell(l, (.02, .712, -.292), (.011, .050, .012))
+    return [solid(at(pole), 'Wood', 200, .009), solid(at(ring), 'Tint', 420, .010), solid(at(net), 'Glass', 700, .012), solid(at(fly), 'Blue', 360, .008), solid(at(bug), 'Dark', 80, .006),
+            solid(at(lambda l: cyl(l, (0, .47, 0), .030, .035, 1, .010)), 'Gold', 120, .009), belt]
+
+
+def back_broom():
+    at, belt = slung((.02, .22, -.265), 34)
+    pole = lambda l: cyl(l, (0, -.10, 0), .024, .58, 1, .010)
+
+    def straw(l):
+        t = np.clip((l[1] - .44) / .40, 0, 1)
+        r = .045 + .135 * np.sin(t * 2.1) ** .9
+        a = np.arctan2(l[0], l[2])
+        return smax((L(l[0], l[2] * 1.45) - r - .008 * np.cos(a * 13)) * .7, np.abs(l[1] - .64) - .205 + .018 * np.cos(a * 7), .015)
+    tie = lambda l: many([L(L(l[0], l[2] * 1.2) - .060, l[1] - .475) - .020, L(L(l[0], l[2] * 1.2) - .066, l[1] - .515) - .016], .004)
+    star = lambda l: extr(poly2(l[0], l[1], star_pts((0, .50), .062, .029)), l[2] + .080, .010, .005)
+    return [solid(at(pole), 'Wood', 220, .010), solid(at(straw), 'Gold', 900, .012), solid(at(tie), 'Tint', 460, .009), solid(at(star), 'White', 140, .007), belt]
+
+
+def back_fire():
+    root = np.array([.05, .33, -.19])
+
+    def flames(tips, z):
+        def f(p):
+            q = (p[0], p[1], (p[2] - z + .16 * np.clip(p[0], 0, 1)) * 3.2)
+            ds = []
+            for (x, y), w in tips:
+                m = (root[0] * .45 + x * .55 + .02, root[1] * .45 + y * .55 + .07)
+                ds.append(path(q, [(root[0], root[1], 0, .030), (m[0], m[1], 0, w), (x, y, 0, .006)], .03))
+            return many(ds, .02) * .5
+        return f
+    out = [((.36, .95), .085), ((.66, .84), .090), ((.80, .56), .085), ((.70, .28), .075), ((.44, .08), .062)]
+    mid = [((.33, .83), .056), ((.57, .74), .062), ((.68, .53), .058), ((.59, .31), .050)]
+    ins = [((.28, .70), .034), ((.46, .62), .038), ((.52, .48), .034)]
+    pair('back_fire', [solid(flames(out, -.200), 'Tint', 900, .013), solid(flames(mid, -.215), 'Flame', 620, .012), solid(flames(ins, -.232), 'Gold', 380, .010)], root)
+
+
+def hat_tiara():
+    """Diadema fina con una luna y dos estrellas."""
+    band = lambda p: smax(np.abs(head(p) - .066) - .012, np.abs(p[1] - .500 - .14 * np.clip(p[2], -.4, .4) - .02 * np.cos(p[0] * 9)) - .016, .008)
+    c = (0, .655, .345)
+    moon = lambda p: smax(cyl(p, c, .098, .018, 2, .010), -cyl(p, (.040, .690, .345), .074, .060, 2, .004), .006)
+    gem = lambda p: ell(p, (.022, .668, .350), (.026, .034, .022))
+    star = lambda p: many([ell(sym(p), (.165, .600, .325), (.012, .046, .016)), ell(sym(p), (.165, .600, .325), (.042, .012, .016)), ell(sym(p), (.265, .552, .262), (.010, .034, .014)), ell(sym(p), (.265, .552, .262), (.030, .010, .014))], .012)
+    return [solid(band, 'Tint', 700, .009, head), solid(moon, 'Gold', 420, .008), solid(gem, 'Blue', 120, .008), solid(star, 'White', 420, .007)]
+
+
+def hat_earmuffs():
+    band = lambda p: smax(smax(np.abs(head(p) - .076) - .014, np.abs(p[2]) - .036, .02), .30 - p[1], .02)
+    fluff = lambda p: ell(sym(p), (.405, .255, 0), (.070, .135, .135)) + .008 * np.sin(p[1] * 62) * np.sin(p[2] * 62)
+    core = lambda p: cyl(sym(p), (.462, .255, 0), .058, .016, 0, .012)
+    flake = lambda p: many([ell(p, (0, .682, 0), h) for h in ((.034, .034, .060), (.034, .060, .034))], .02)
+    return [solid(band, 'White', 520, .012, head), solid(fluff, 'Tint', 1300, .012), solid(core, 'White', 260, .010), solid(flake, 'Blue', 160, .010)]
+
+
+def hat_dragon():
+    """Capucha de dragoncito: cuernos, orejas y púas."""
+    hood = lambda p: smax(dome(p, .066), -ell(p, (0, .28, .50), (.36, .30, .30)), .03)
+    horn = lambda p: path(sym(p), [(.185, .600, .02, .056), (.250, .720, -.02, .044), (.262, .830, -.10, .012)], .02)
+    ear = lambda p: many([cone(sym(p), (.330, .520, -.02), (.500, .600, -.10), .046, .008), cone(sym(p), (.330, .490, -.02), (.490, .490, -.12), .040, .008)], .03)
+    spikes = lambda p: many([cone(p, (0, .655 - .14 * k * k * .28, .10 - .165 * k), (0, .755 - .15 * k * k * .28 - .02 * k, .04 - .19 * k), .052, .008) for k in range(4)], .015)
+    nose = lambda p: ell(sym(p), (.045, .520, .428), (.014, .010, .012))
+    eye = lambda p: ell(sym(p), (.135, .575, .345), (.050, .056, .030))
+    pup = lambda p: ell(sym(p), (.137, .575, .368), (.018, .038, .016))
+    return [solid(hood, 'Tint', 1100, .016, head), solid(horn, 'White', 420, .011), solid(ear, 'TintDark', 420, .011), solid(spikes, 'TintDark', 420, .012),
+            solid(eye, 'White', 240, .009), solid(pup, 'Dark', 140, .008), solid(nose, 'Dark', 80, .007)]
+
+
+def back_moon():
+    """Alas de mariposa hechas de noche: dos pétalos por lado y estrellas."""
+    root = np.array([.05, .33, -.19])
+    z = lambda p: p[2] + .20 + .16 * np.clip(p[0], 0, 1)
+    up = lambda p, g=0.: ell((p[0], p[1], z(p)), (.385, .600, 0), (.330 - g, .245 - g, .020 - g * .1), None) + .0
+    low = lambda p, g=0.: ell((p[0], p[1], z(p)), (.300, .165, 0), (.235 - g, .185 - g, .020 - g * .1), None)
+    wings = lambda p: many([up(p), low(p), cone((p[0], p[1], z(p)), (.05, .33, 0), (.24, .46, 0), .030, .030)], .03)
+    inner = lambda p: many([ell((p[0], p[1], z(p) - .004), (.400, .610, 0), (.235, .165, .025)), ell((p[0], p[1], z(p) - .004), (.310, .165, 0), (.155, .118, .025))], .001)
+    st = lambda p: many([ell((p[0], p[1], z(p) - .008), (x, y, 0), h) for x, y, s in ((.40, .64, 1.2), (.56, .56, .8), (.26, .55, .7), (.31, .17, 1.0), (.41, .12, .6)) for h in ((.012 * s, .048 * s, .030), (.048 * s, .012 * s, .030))], .008)
+    pair('back_moon', [solid(wings, 'Tint', 900, .012), solid(inner, 'TintDark', 520, .011), solid(st, 'Gold', 520, .008)], root)
+
+
+def back_skis():
+    parts = []
+    for s in (-1, 1):
+        at, belt = slung((s * .02, .24, -.250 - .035 * (s > 0)), s * 22)
+        ski = lambda l: smax(smax(np.abs(l[0]) - .048 * np.clip((.80 - l[1]) * 6, 0, 1) - .004, np.abs(l[2] + .10 * np.clip(l[1] - .52, 0, 1) ** 1.4 * 2.2) - .013, .008), np.abs(l[1]) - .74, .02)
+        stripe = lambda l: smax(smax(np.abs(l[0]) - .020, np.abs(l[2] + .016) - .004, .003), np.abs(l[1]) - .46, .01)
+        bind = lambda l: smax(np.abs(l[0]) - .052, smax(np.abs(l[1] + .06) - .070, np.abs(l[2] + .026) - .016, .008), .008)
+        parts += [solid(at(ski), 'Tint', 420, .011), solid(at(stripe), 'White', 160, .008), solid(at(bind), 'Dark', 140, .010)]
+    return parts + [belt]
+
+
+def back_teddy():
+    """Un osito abrazado a la espalda."""
+    C = (0, .22, -.245)
+    fur = lambda p: many([ell(p, C, (.150, .165, .115)), ell(p, (0, .455, -.250), (.140, .125, .120)), ell(sym(p), (.112, .560, -.250), (.050, .052, .030)),
+                          path(sym(p), [(.120, .300, -.235, .046), (.205, .345, -.140, .044), (.215, .360, -.050, .040)], .02),
+                          path(sym(p), [(.095, .110, -.230, .052), (.185, .085, -.150, .050), (.200, .100, -.060, .044)], .02)], .025)
+    snout = lambda p: ell(p, (0, .430, -.350), (.062, .046, .038))
+    patch = lambda p: many([ell(sym(p), (.112, .560, -.268), (.028, .030, .020)), ell(p, (0, .215, -.330), (.085, .100, .040))], .002)
+    face = lambda p: many([ell(p, (0, .446, -.390), (.020, .014, .010)), ell(sym(p), (.052, .482, -.352), (.013, .016, .012))], .001)
+    bow = lambda p: many([ell(sym(p), (.050, .345, -.352), (.046, .030, .020)), ell(p, (0, .345, -.358), (.018, .018, .016))], .006)
+    return [solid(fur, 'Tint', 1500, .013), solid(snout, 'White', 200, .010), solid(patch, 'White', 260, .010), solid(face, 'Dark', 160, .007), solid(bow, 'Gold', 220, .009)]
+
+
 def build_accessories():
     reset()
-    for f in (hat_cap, hat_beanie, hat_crown, hat_cat, hat_bunny, hat_wizard, hat_headphones, hat_helmet, hat_pirate, hat_flowers, hat_unicorn):
+    for f in (hat_cap, hat_beanie, hat_crown, hat_cat, hat_bunny, hat_wizard, hat_headphones, hat_helmet, hat_pirate, hat_flowers, hat_unicorn,
+              hat_builder, hat_explorer, hat_aviator, hat_knight, hat_horns, hat_mushroom, hat_tiara, hat_earmuffs, hat_dragon):
         node(f.__name__, mesh=build_mesh(f.__name__, f()))
     build_glasses()
     resize(HEAD_S)
     before = set(bpy.data.objects)
     back_wings()
     back_dragon()
+    back_fire()
+    back_moon()
     back_cape()
     back_jetpack()
-    for f in (back_backpack, back_guitar):
+    for f in (back_backpack, back_guitar, back_surf, back_turtle, back_book, back_hammer, back_net, back_broom, back_skis, back_teddy):
         node(f.__name__, mesh=build_mesh(f.__name__, f()))
     resize(BACK_S, BACK_AT, before)
     export('accessories')

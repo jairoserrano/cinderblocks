@@ -103,6 +103,7 @@ class _CreatorViewState extends State<CreatorView> {
   int _tab = 0;
   late final _ui = UiScope.of(context);
   AvatarLook get _look => _ui.hud.look.value;
+  Set<String> get _owned => _ui.hud.owned.value;
 
   void _change(AvatarLook next) {
     if (next == _look) return;
@@ -176,7 +177,7 @@ class _CreatorViewState extends State<CreatorView> {
       ),
       const SizedBox(width: 8),
       IriButton(
-        onPressed: () => _change(surpriseLook(look, _random)),
+        onPressed: () => _change(surpriseLook(look, _random, _owned)),
         padding: const EdgeInsets.all(8),
         label: 'Sorpresa',
         child: const Icon(Icons.casino_rounded),
@@ -211,11 +212,26 @@ class _CreatorViewState extends State<CreatorView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_tab == 0) _wrap([for (final s in skins) _outfit(s.label, s.look, () => _change(look.wearing(s.look)))]),
+          if (_tab == 0) ...[
+            _wrap([
+              for (final s in skins) _outfit(s.label, s.look, () => _change(look.wearing(s.look))),
+              for (final p in packs)
+                if (_owned.contains(p.id)) _outfit(p.label, p.look.copyWith(hairColor: p.look.backColor), () => _change(look.dressed(p.look))),
+            ]),
+            if (_owned.length < packs.length)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Text(
+                  'Don Caracol vende más ropa. Busca monedas y visita su tienda en el pueblo y en cada mundo.',
+                  style: IriTheme.text.copyWith(fontSize: 14, fontWeight: FontWeight.w500),
+                ),
+              ),
+          ],
           if (_tab == _tabs.length - 1) _wardrobe(look),
           if (t.options case final options?)
             _wrap([
-              for (final e in options.entries) IriButton(selected: t.get!(look) == e.key, onPressed: () => _change(t.set!(look, e.key)), child: Text(e.value)),
+              for (final e in options.entries)
+                if (canWear(e.key, _owned)) IriButton(selected: t.get!(look) == e.key, onPressed: () => _change(t.set!(look, e.key)), child: Text(e.value)),
             ]),
           for (final (label, palette, get, set) in t.paints) ...[
             Padding(

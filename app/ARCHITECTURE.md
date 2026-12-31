@@ -40,6 +40,30 @@ widgets    une todo     dibuja       reglas (Dart puro)
 - Cara, estampados y brillo del pelo se pintan en una textura por personaje (`scene/avatar/avatar_painter.dart`).
 - Para verlos todos juntos: `dev/personajes.dart`.
 
+## Aventura de los mundos
+
+- Reglas en `core/adventure`: `Adventure` lleva capítulos (calma, fiesta, mundos), puentes, retos, chispas, gatitos y dragón. No sabe nada de dibujos.
+- Un mundo es una ficha en `worlds.dart` y un relieve en `relief.dart`. De ahí salen, siempre iguales, el suelo (`ground.dart`), los objetos, las chispas y los escondites (`land.dart`).
+- Los recorridos de los retos se generan con una semilla y una dificultad (`course.dart`). Tres caídas en el mismo tramo acercan y agrandan sus escalones; seis añaden una bandera (`challenge.dart`). La prueba `adventure_test.dart` genera miles y hace que un jugador simulado los termine.
+- `scene/adventure`: de cada mundo se ve siempre el suelo y su silueta; el resto se prepara por piezas, una por frame, al acercarse. Así no hay pantallas de carga.
+- La ceniza y la fiesta son dos números (`ash`, `festive`) que leen los materiales del pueblo y el cielo.
+- Escenas: `core/adventure/scenes.dart`, con las mismas tomas que la introducción. Para verlo todo de cerca: `dev/aventura.dart`.
+- La historia sigue en tres partes de `Adventure`: `adventure_siege.dart` (muralla, batalla y princesa), `adventure_saga.dart` (del rapto a los finales) y `adventure_stage.dart` (qué hace cada personaje en las escenas). Los pasos son enumerados (`SiegeStep`, `SagaStep`) y es lo que se guarda.
+- `battle.dart` sirve para todas las peleas: quién es y qué dice cada rival está en `Foe`. No se puede perder: si faltan corazones, se respira y se sigue más despacio.
+- Los minijuegos heredan de `Minigame` (`games.dart`).
+- Monedas y tiendas: `core/market`. Las monedas solo se ganan jugando.
+- Nadar: los bloques con `liquid` no chocan ni paran los rayos si `RayHit.liquids` es false; `Player.water` dice hasta dónde llega el agua.
+
+## Jugar juntos
+
+- Reglas en `core/net`, sin nada de red: mensajes con su propio formato binario (`wire.dart`, `message.dart`), cambios en la casa (`edit.dart`), los demás jugadores (`peer.dart`) y la sala (`room.dart`). Se prueba entero en `net_test.dart`, pasando los mensajes a mano.
+- Una partida manda, la de quien abre la isla. Las visitas ponen el bloque al momento y lo piden; quien manda lo acepta o lo corrige, y lo repite a todos en el mismo orden. Por eso la casa acaba igual en todas partes.
+- Solo se comparten la casa, los personajes, los gestos y el equipo que llevan. Historia, estrellas, monedas y gatitos son de cada cual.
+- `game/lan_io.dart` es la única parte con red: pregunta por UDP (puerto 41587) quién tiene la isla abierta y juega por TCP. No acepta ni busca direcciones de fuera de la red de casa. En la web no hay (`lan_none.dart`).
+- `game/together.dart` une la sala con la partida y guarda aparte la casa propia mientras se está de visita: `Together.blocks` y `furniture` son siempre los que se guardan.
+- Todo lo que llega se comprueba antes de usarlo: tamaños, números, nombres, piezas que existan y permiso para construir. No hay chat.
+- Si cambia el catálogo, cambia `netStamp` y las versiones distintas no se mezclan. Si cambia un mensaje, hay que subir el número de versión que lleva dentro.
+
 ## Cómo ampliar
 
 | Para añadir… | Se toca |
@@ -47,7 +71,10 @@ widgets    une todo     dibuja       reglas (Dart puro)
 | Un bloque | una línea al final de `packages/core/lib/catalog/blocks.dart` y su dibujo en `tools/content/block-textures.ts` |
 | Un mueble | una línea en `packages/core/lib/catalog/furniture.dart` y su modelo en `tools/blender/build_furniture.py` |
 | Ropa, faldas, pelo, sombreros | `packages/core/lib/catalog/looks.dart` y `tools/blender/build_avatar.py` |
+| Un mundo | una ficha en `core/adventure/worlds.dart`, su relieve en `relief.dart` y su estilo de escalones en `scene/adventure/course_view.dart` |
+| Un gatito | `core/adventure/kittens.dart`, `tools/blender/build_cats.py` y `tools/content/cat_faces.py` |
 | Un vecino o misión | `packages/core/lib/catalog/npcs.dart`, `packages/core/lib/story/` |
+| Algo de la casa que se comparta | una clase de `Edit` en `core/net/edit.dart` y su caso en `Builder` |
 | Otra isla o casa | `tools/content/` (genera JSON y modelos; el juego no cambia) |
 | Una pestaña del creador | una entrada en `_tabs` de `ui/creator.dart` |
 | Un botón o tecla | una línea en `_presses` de `game/controls.dart` |

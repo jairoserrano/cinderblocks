@@ -29,6 +29,31 @@ List<_Tone> _score(Cue cue) => switch (cue) {
   Cue.jump => const [_Tone(_Wave.square, 260, 620, 0, 0.16, 0.16)],
   Cue.land => const [_Tone(_Wave.sine, 170, 60, 0, 0.12, 0.6)],
   Cue.bounce => const [_Tone(_Wave.sine, 180, 720, 0, 0.26, 0.5), _Tone(_Wave.triangle, 360, 900, 0.05, 0.2, 0.2)],
+  // Metal contra metal, claro y corto.
+  Cue.clang => const [
+    _Tone(_Wave.triangle, 1480, 1460, 0, 0.34, 0.34),
+    _Tone(_Wave.sine, 2210, 2190, 0, 0.42, 0.24),
+    _Tone(_Wave.square, 3300, 900, 0, 0.03, 0.12),
+  ],
+  // El soplido que suelta la bola.
+  Cue.puff => const [_Tone(_Wave.saw, 120, 60, 0, 0.26, 0.3), _Tone(_Wave.sine, 340, 110, 0, 0.3, 0.35)],
+  Cue.hurt => const [_Tone(_Wave.triangle, 420, 190, 0, 0.18, 0.45), _Tone(_Wave.triangle, 330, 150, 0.1, 0.2, 0.35)],
+  Cue.bell => [
+    for (final at in const [0.0, 0.75, 1.5])
+      for (final (hz, v) in const [(392.0, 0.42), (784.0, 0.2), (1177.0, 0.13), (1650.0, 0.08)]) _Tone(_Wave.sine, hz, hz * 0.998, at, 1.5, v),
+  ],
+  // El canto del fénix: sube, se dobla y brilla.
+  Cue.cry => const [
+    _Tone(_Wave.sine, 740, 1480, 0, 0.32, 0.38),
+    _Tone(_Wave.triangle, 1480, 1110, 0.3, 0.42, 0.3),
+    _Tone(_Wave.sine, 1110, 1865, 0.7, 0.5, 0.34),
+    _Tone(_Wave.sine, 2220, 2960, 0.72, 0.5, 0.12),
+  ],
+  // Un siseo travieso, más de cosquillas que de miedo.
+  Cue.hiss => [
+    for (var i = 0; i < 9; i++) _Tone(_Wave.square, 3900 - i * 170, 3300 - i * 150, i * 0.05, 0.075, 0.045),
+    const _Tone(_Wave.triangle, 240, 120, 0, 0.6, 0.24),
+  ],
   Cue.checkpoint => _notes(_Wave.triangle, const [523, 659, 784, 1047], 0.09, 0.32, 0.5),
   Cue.place => const [_Tone(_Wave.triangle, 300, 190, 0, 0.09, 0.6), _Tone(_Wave.square, 900, 500, 0, 0.03, 0.1)],
   Cue.remove => const [_Tone(_Wave.triangle, 240, 420, 0, 0.08, 0.45), _Tone(_Wave.square, 500, 180, 0.03, 0.07, 0.1)],
@@ -46,6 +71,47 @@ List<_Tone> _score(Cue cue) => switch (cue) {
     _Tone(_Wave.triangle, 1500, 300, 0.04, 0.22, 0.12),
     _Tone(_Wave.sine, 260, 520, 0.24, 0.16, 0.25),
   ],
+  Cue.meow => const [
+    _Tone(_Wave.triangle, 620, 940, 0, 0.13, 0.3),
+    _Tone(_Wave.triangle, 940, 560, 0.12, 0.26, 0.32),
+    _Tone(_Wave.saw, 940, 560, 0.12, 0.2, 0.05),
+  ],
+  // Tilín de moneda: dos campanitas a la vez que se apagan.
+  Cue.coin => const [
+    _Tone(_Wave.sine, 1568, 1568, 0, 0.26, 0.3),
+    _Tone(_Wave.sine, 2349, 2349, 0.03, 0.34, 0.22),
+    _Tone(_Wave.sine, 3136, 3136, 0.09, 0.3, 0.12),
+  ],
+  Cue.buy => _notes(_Wave.triangle, const [659, 880, 1109, 1319], 0.08, 0.3, 0.4),
+  Cue.spark => _notes(_Wave.sine, const [1319, 1760], 0.06, 0.22, 0.4),
+  Cue.win => [
+    ..._notes(_Wave.triangle, const [523, 659, 784, 1047, 784, 1047, 1319], 0.1, 0.34, 0.42),
+    for (final f in const [523.0, 784.0, 1319.0, 1568.0]) _Tone(_Wave.sine, f, f, 0.72, 0.9, 0.2),
+  ],
+  Cue.roar => const [
+    _Tone(_Wave.saw, 95, 150, 0, 0.35, 0.3),
+    _Tone(_Wave.saw, 150, 62, 0.33, 0.9, 0.34),
+    _Tone(_Wave.square, 77, 48, 0.3, 0.95, 0.2),
+    _Tone(_Wave.triangle, 210, 90, 0.05, 1.1, 0.3),
+  ],
+  Cue.bridge => _notes(_Wave.sine, const [523, 587, 659, 784, 880, 1047, 1175], 0.075, 0.4, 0.3),
+  Cue.portal => const [
+    _Tone(_Wave.sine, 220, 1320, 0, 0.5, 0.32),
+    _Tone(_Wave.triangle, 330, 1980, 0.05, 0.5, 0.12),
+    _Tone(_Wave.sine, 1760, 880, 0.42, 0.4, 0.2),
+  ],
+  Cue.curse => const [
+    _Tone(_Wave.square, 392, 370, 0, 0.22, 0.12),
+    _Tone(_Wave.square, 311, 294, 0.24, 0.24, 0.12),
+    _Tone(_Wave.triangle, 196, 98, 0.5, 0.9, 0.42),
+    _Tone(_Wave.saw, 98, 92, 0.5, 0.9, 0.1),
+  ],
+  Cue.magic => [
+    ..._notes(_Wave.sine, const [659, 784, 988, 1175, 1319, 1568, 1976, 2349], 0.08, 0.5, 0.26),
+    for (final f in const [330.0, 494.0, 659.0]) _Tone(_Wave.triangle, f, f, 0.6, 1.3, 0.2),
+  ],
+  Cue.slash => const [_Tone(_Wave.triangle, 1500, 420, 0, 0.13, 0.22), _Tone(_Wave.sine, 2400, 900, 0.01, 0.1, 0.14)],
+  Cue.poof => const [_Tone(_Wave.sine, 320, 980, 0, 0.18, 0.4), _Tone(_Wave.sine, 980, 1400, 0.14, 0.12, 0.2)],
   Cue.piano => [
     for (final (note, at, length) in _melody)
       for (final f in [261.63 * math.pow(2, note / 12)]) ...[

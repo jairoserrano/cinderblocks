@@ -10,6 +10,7 @@ material {
     { name: "glow", type: float, default: 0.0 },
     { name: "bend", type: float, default: 0.0 },
     { name: "time", type: float, default: 0.0 },
+    { name: "ash", type: float, default: 0.0 },
     { name: "map", type: sampler2D, hint: default_white },
   ],
 }
@@ -37,6 +38,8 @@ fragment {
       if (c.a < 0.5) discard;
       c.a = 1.0;
     }
+    // La ceniza de Tizón: se va el color y queda un gris azulado.
+    c.rgb = mix(c.rgb, vec3(dot(c.rgb, vec3(0.32, 0.56, 0.12))) * vec3(0.84, 0.84, 0.94) + 0.012, material_params.ash);
     vec3 n = GetWorldNormal();
     vec3 light = mix(vec3(0.52, 0.47, 0.50), vec3(0.62, 0.70, 0.86), n.y * 0.5 + 0.5)
         + vec3(0.78, 0.70, 0.56) * max(dot(n, vec3(0.483, 0.743, -0.464)), 0.0);

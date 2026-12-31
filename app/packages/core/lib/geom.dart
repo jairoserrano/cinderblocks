@@ -41,6 +41,9 @@ class Solid extends Box {
   /// Velocidad vertical al pisarlo; 0 = suelo normal.
   double bounce;
   double dx = 0, dy = 0, dz = 0;
+
+  /// Agarre al caminar: 1 = normal, cerca de 0 = hielo.
+  double grip = 1;
 }
 
 /// Rayo reutilizable. La dirección debe venir normalizada.
@@ -69,6 +72,9 @@ class RayHit {
   /// Qué se tocó: null = mundo fijo; [BlockPos], uid de mueble (int)…
   Object? target;
   bool found = false;
+
+  /// false = el agua no lo para (cámara y sombras); al construir sí se apunta a ella.
+  bool liquids = true;
 
   void reset(double max) {
     distance = max;
@@ -137,6 +143,12 @@ abstract interface class Obstacle {
 
   /// Mejora [hit] si el rayo da antes en este obstáculo.
   void raycast(Ray ray, RayHit hit);
+}
+
+/// Sitios donde se nada.
+abstract interface class Water {
+  /// Altura de la superficie si el punto está dentro del agua; NaN si no.
+  double surfaceAt(double x, double y, double z);
 }
 
 /// Celda de la cuadrícula de construcción (1 m).

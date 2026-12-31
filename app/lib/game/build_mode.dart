@@ -55,6 +55,8 @@ class BuildMode {
     _z = (p.z + math.cos(_player.yaw) * 2.5).floor();
     _y = _builder.settle(_x, (p.y + 0.1).floor(), _z);
     focus.set(p.x, p.y, p.z);
+    // Con el mando se apunta con la cruz: mirando al frente no habría nada al alcance.
+    if (_controls.mode.value == InputMode.gamepad) _follow.pitch = math.max(_follow.pitch, 0.42);
   }
 
   void turnView() => _quarter = (_quarter + 1) % 4;

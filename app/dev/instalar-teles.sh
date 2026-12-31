@@ -4,7 +4,7 @@
 #   --esperar: hasta tres horas, a que el juego lleve 20 segundos sin verse en pantalla.
 ADB=${ADB:-$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe}
 APP=dev.jairoserrano.cinderblocks
-APK=$(dirname "$0")/../build/app/outputs/flutter-apk/app-profile.apk
+APK=${APK:-$(dirname "$0")/../build/app/outputs/flutter-apk/app-profile.apk}
 PAUSE=${PAUSE:-20}
 wait=0
 [[ $1 == --esperar ]] && { wait=1; shift; }

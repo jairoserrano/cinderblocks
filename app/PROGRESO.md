@@ -1,12 +1,27 @@
 # Por dónde vamos (31-12-2026)
 
+## 0.8: jugar juntos y monstruos nuevos
+- **Jugar juntos** en la misma red, con cualquier aparato (tele, teléfono, Windows, Mac, Linux): Menú → Jugar juntos. En uno se abre la isla; en los demás aparece en la lista. Hasta 6. Quien abre la isla decide si las visitas construyen y puede sacar a alguien. Las visitas ven y cambian la casa de quien invita; la suya queda guardada aparte. Cada cual lleva su propia historia, estrellas y monedas.
+- Todos los aparatos deben tener la misma versión: si no, la isla sale en la lista pero no deja entrar.
+- Comprobado con dos partidas a la vez en Windows (`RED=anfitrion` y `RED=visita` en `dev/juego.dart`): 23 comprobaciones, y al final la casa es idéntica en las dos.
+- Falta probarlo entre aparatos distintos (tele con computador, tele con tele, teléfono). `RED=mirar` entra en la primera isla que encuentre sin tocar nada: sirve para eso. En Windows, quien abre la isla debe aceptar el aviso del cortafuegos.
+- **Tizón, el fénix y la víbora** son nuevos, más temibles: `tools/blender/build_dragon.py`, `build_phoenix.py` y `build_viper.py`. Diseños propios.
+
+## 0.4 a 0.7: la historia completa
+Portales a seis mundos, espada y escudo por pedazos, armadura maldita y bruja (0.4 y 0.5); muralla, refugio, batalla y rapto de Stella (0.6); monedas y tiendas de Don Caracol (0.6.1); duelo con el fénix, víbora y los dos finales, con minijuegos (0.7).
+Los finales se repiten hablando con Stella.
+
+- El modelo del bloque «Agua» es el que antes era hielo (`water_ice`); el hielo macizo es `ice`. Sus dibujos se retocaron directamente en `assets/textures/blocks.webp` y `assets/world/blocks.json`: antes de volver a generarlos con `tools/content/block-textures.ts`, llevarlos allí.
+- Fluidez en la tele: 43 a 47 fps en el pueblo con la 0.6.1 (la meta es 50 o más). Falta medir la 0.7 y la 0.8. Las versiones de prueba lo apuntan cada medio minuto: `adb logcat -d | grep ritmo`.
+- Poner y quitar bloques con el mando se corrigió en la 0.5.1; falta confirmarlo con el mando de verdad.
+
 La versión Flutter nativa **se juega entera**: creador con nombre, historia, vecinos y misiones, construcción, muebles, casas hechas,
 sentarse, música, ambiente, pasos, efectos y guardado (también el último punto de control o zona). La versión web (`../Jugar.bat`) sigue siendo la referencia hasta probar esta en la tele con una persona.
 
 ## Comprobado
 - Núcleo: `cd packages/core && dart test`. Capas: `flutter test test/architecture_test.dart`.
 - Partida completa en Windows con `dev/juego.dart`, que juega sola con teclas de verdad, hace 19 comprobaciones y guarda capturas.
-  Con `RETOMA=1` comprueba que se continúa en la torre.
+  Otras partidas: `RETOMA=1` (continúa en la torre), `TIENDA=1`, `MUNDOS=1` y `MUNDOS=2`, `AVENTURA=1`, `ASEDIO=1`, `FINAL=luna` y `FINAL=nido`.
   Se pasa con teclado (calidad alta), con mando de tele (`TV=1`, baja) y con pantalla de teléfono (`PANTALLA=800x360`, media).
 
       flutter build windows --profile -t dev/juego.dart
@@ -31,8 +46,8 @@ sentarse, música, ambiente, pasos, efectos y guardado (también el último punt
 
 ## Para las tiendas
 Nombre: Cinderblocks (antes Iriblocks). Identificador en todas: `dev.jairoserrano.cinderblocks`. Licencia MIT.
-- Android, comprobado en el `.aab`: nivel 36, 64 bits, bibliotecas alineadas a 16 KB, sin permiso de internet, icono adaptable y rótulo de tele.
-- Falta en Google Play: clave de publicación (`android/key.properties`), política de privacidad en una página web, capturas de teléfono y tele, textos, formularios de contenido y de público infantil, y subir `versionCode` en cada envío. Las cuentas personales nuevas necesitan una prueba cerrada con 12 personas durante 14 días.
+- Android, comprobado en el `.aab`: nivel 36, 64 bits, bibliotecas alineadas a 16 KB, permiso de internet solo para la red de casa (desde la 0.8), icono adaptable y rótulo de tele.
+- Falta en Google Play: clave de publicación (`android/key.properties`), política de privacidad en una página web (contar que la red local lleva el nombre y el aspecto del personaje a los otros aparatos, y nada sale de casa), capturas de teléfono y tele, textos, formularios de contenido y de público infantil, y subir `versionCode` en cada envío. Las cuentas personales nuevas necesitan una prueba cerrada con 12 personas durante 14 días.
 - App Store: iconos hechos; hace falta un Mac para compilar y probar.
 
 ## Falta

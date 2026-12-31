@@ -30,5 +30,7 @@
 	<string>NSApplication</string>
 	<key>FLTEnableFlutterGPU</key>
 	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Para jugar juntos con quien esté en la misma red de casa.</string>
 </dict>
 </plist>

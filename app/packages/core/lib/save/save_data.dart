@@ -14,6 +14,8 @@ class SaveData {
     this.furniture,
     this.story,
     this.place,
+    this.adventure,
+    this.market,
     this.stars = const [],
     this.introSeen = false,
     this.muted = false,
@@ -24,7 +26,7 @@ class SaveData {
 
   /// Personajes guardados en el creador.
   final List<AvatarLook> wardrobe;
-  final Object? blocks, furniture, story, place;
+  final Object? blocks, furniture, story, place, adventure, market;
   final List<int> stars;
   final bool introSeen, muted, music;
 
@@ -49,6 +51,8 @@ class SaveData {
       furniture: d['furniture'],
       story: d['story'],
       place: d['place'],
+      adventure: d['adventure'],
+      market: d['market'],
       stars: stars is List ? [...stars.whereType<int>()] : const [],
       introSeen: d['introSeen'] == true,
       muted: d['muted'] == true,
@@ -64,6 +68,8 @@ class SaveData {
     'furniture': furniture,
     'story': story,
     'place': place,
+    'adventure': ?adventure,
+    'market': ?market,
     'stars': stars,
     'introSeen': introSeen,
     'muted': muted,
