@@ -1,6 +1,18 @@
 # Cinderblocks
 
-Juego web 3D de bloques: crea tu personaje y explora la isla.
+**El juego que estoy haciendo con mi hija.**
+
+![La isla de Cinderblocks](app/tienda/grafico-1024x500.png)
+
+Cinderblocks nació de mirar juntos los juegos que más le gustan de su teléfono y preguntarnos cómo sería uno que reuniera lo mejor de todos, hecho a su manera: crear un personaje con su propio estilo, tener una casa y decorarla, construir lo que se le ocurra y recorrer una isla llena de color sin que nadie la apure.
+
+Es un proyecto de **vibecoding**: contamos con nuestras palabras lo que imaginamos, una inteligencia artificial nos ayuda a convertirlo en código, lo probamos en la tele de la casa y volvemos a empezar. Ella manda en lo divertido; yo me encargo de que funcione.
+
+Como papá, tenía claras tres cosas: sin anuncios, sin compras y sin chat con desconocidos. Lo demás lo decidimos jugando.
+
+Lo comparto con licencia abierta por si a otra familia le sirve para inventar el suyo. Ha sido nuestra manera de pasar tiempo juntos y de descubrir que los juegos no solo se juegan: también se hacen.
+
+## El proyecto
 
 Hay dos versiones: la **web** (esta carpeta) y la **nativa en Flutter** (`app/`), para Android TV, teléfono, Windows, Linux y Mac.
 El estado de la nativa está en `app/PROGRESO.md` y cómo está hecha, en `app/ARCHITECTURE.md`.
