@@ -1,0 +1,73 @@
+// Pantallas encendidas. En la tele, un cubito que salta por las colinas y cada 8 s una lluvia de estrellas;
+// en el computador, piezas que caen y un marcador.
+material {
+  name: "Screen",
+  shading_model: unlit,
+  parameters: [
+    { name: "time", type: float, default: 0.0 },
+    { name: "computer", type: float, default: 0.0 },
+  ],
+}
+
+fragment {
+  float Hash(float n) { return fract(sin(n * 91.7) * 4375.5); }
+  float Inside(vec2 p, vec2 c, vec2 s) { vec2 d = abs(p - c) - s; return 1.0 - step(0.0, max(d.x, d.y)); }
+  vec3 Rainbow(float k) { return cos(6.28 * (k + vec3(0.0, 0.33, 0.67))); }
+
+  vec3 Hills(vec2 p, float t) {
+    vec3 c = mix(vec3(1.0, 0.82, 0.62), vec3(0.3, 0.68, 1.0), smoothstep(0.3, 1.0, p.y));
+    c = mix(vec3(1.0, 0.86, 0.25), c, smoothstep(0.095, 0.1, distance(p, vec2(1.45, 0.78))));
+    float r = distance(p, vec2(0.75, 0.2));
+    if (r > 0.42 && r < 0.63) c = 0.5 + 0.5 * Rainbow(-floor((0.63 - r) / 0.035) / 7.2);
+    c = mix(c, vec3(0.36, 0.8, 0.55), step(p.y, 0.33 + 0.07 * sin(p.x * 4.0 + t * 0.5)));
+    c = mix(c, vec3(0.3, 0.7, 0.28), step(p.y, 0.22 + 0.035 * sin(p.x * 7.0 + t * 1.4)));
+    float at = (p.x + t * 0.7) / 0.5;
+    c = mix(c, Hash(floor(at)) > 0.5 ? vec3(1.0, 0.45, 0.7) : vec3(1.0, 0.82, 0.25), Inside(vec2(fract(at), p.y), vec2(0.5, 0.26), vec2(0.09, 0.045)));
+    vec2 q = p - vec2(0.7, 0.36 + abs(sin(t * 4.4)) * 0.2);
+    c = mix(c, vec3(0.55, 0.36, 1.0), Inside(q, vec2(0.0), vec2(0.085, 0.08)));
+    c = mix(c, vec3(1.0), max(Inside(q, vec2(-0.005, 0.02), vec2(0.022, 0.026)), Inside(q, vec2(0.052, 0.02), vec2(0.022, 0.026))));
+    return mix(c, vec3(0.05), max(Inside(q, vec2(0.002, 0.016), vec2(0.01, 0.014)), Inside(q, vec2(0.059, 0.016), vec2(0.01, 0.014))));
+  }
+
+  vec3 Stars(vec2 p, float t) {
+    vec3 c = mix(vec3(0.34, 0.16, 0.6), vec3(0.08, 0.08, 0.3), p.y);
+    for (int i = 0; i < 9; i++) {
+      float f = float(i), fall = fract(t * (0.1 + 0.12 * Hash(f)) + Hash(f));
+      vec2 q = p - vec2(Hash(f + 3.0) * 2.2 - 0.2 - fall * 0.3, 1.1 - fall * 1.25);
+      float d = length(q) * (1.0 + 0.45 * cos(atan(q.x, q.y) * 5.0));
+      c = mix(c, 0.6 + 0.4 * Rainbow(Hash(f + 9.0)), 1.0 - smoothstep(0.05, 0.055, d));
+    }
+    return mix(c, vec3(1.0, 0.5, 0.75), step(p.y, 0.13 + 0.05 * abs(sin(p.x * 6.0 + t * 3.0))));
+  }
+
+  vec3 Blocks(vec2 p, float t) {
+    vec3 c = mix(vec3(0.16, 0.15, 0.36), vec3(0.24, 0.3, 0.62), p.y);
+    vec2 g = floor(p * vec2(14.0, 9.0)), f = fract(p * vec2(14.0, 9.0));
+    if (g.x < 9.0) {
+      float edge = step(0.08, f.x) * step(0.08, f.y) * step(f.x, 0.94) * step(f.y, 0.94);
+      float height = floor(Hash(g.x + floor(t / 12.0)) * 4.0 * fract(t / 12.0) + 1.0);
+      if (g.y < height) c = mix(c, 0.62 + 0.38 * Rainbow(Hash(g.x * 3.0 + g.y)), edge);
+      float col = floor(Hash(floor(t / 1.4)) * 8.0), y = floor(9.0 - fract(t / 1.4) * 8.0);
+      if ((g.x == col || g.x == col + 1.0) && g.y == y) c = mix(c, vec3(1.0, 0.82, 0.25), edge);
+      return c;
+    }
+    float bob = 0.03 * sin(t * 3.0);
+    c = mix(vec3(1.0, 0.5, 0.74), vec3(0.6, 0.42, 1.0), p.y);
+    c = mix(c, vec3(1.0), max(Inside(p, vec2(0.83, 0.82), vec2(0.1, 0.045)), Inside(p, vec2(0.79 + 0.02 * sin(t * 2.0), 0.66), vec2(0.06, 0.02))));
+    c = mix(vec3(1.0, 0.86, 0.3), c, smoothstep(0.12, 0.125, distance(p * vec2(1.6, 1.0), vec2(1.33, 0.33 + bob))));
+    return mix(c, vec3(0.15), max(Inside(p, vec2(0.81, 0.36 + bob), vec2(0.009, 0.025)), Inside(p, vec2(0.855, 0.36 + bob), vec2(0.009, 0.025))));
+  }
+
+  void Surface(inout MaterialInputs material) {
+    vec2 uv = GetUV0();
+    float t = material_params.time;
+    vec3 c;
+    if (material_params.computer > 0.5) {
+      c = Blocks(uv, t);
+    } else {
+      vec2 p = vec2(uv.x * 1.83, uv.y);
+      c = mod(floor(t / 8.0), 2.0) < 0.5 ? Hills(p, t) : Stars(p, t);
+    }
+    material.base_color = vec4(pow(c, vec3(2.2)), 1.0);
+  }
+}

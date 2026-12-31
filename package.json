@@ -1,0 +1,24 @@
+{
+  "name": "iriblocks",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview",
+    "models": "node tools/build-models.mjs",
+    "app:sync": "node tools/sync-app.mjs"
+  },
+  "dependencies": {
+    "@fontsource/fredoka": "^6.0.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

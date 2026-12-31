@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Iriblocks: prueba de interfaz</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#7fd4fb,#d9f4ff 55%,#8ed36b 55%,#5fb04c);overscroll-behavior:none}
+#game{position:fixed;inset:0;touch-action:none}
+#stand{position:fixed;pointer-events:none}
+#stand svg{width:100%;height:100%}
+#ui{position:fixed;inset:0;pointer-events:none}
+#bar{position:fixed;left:0;top:50%;z-index:9;display:grid;gap:2px;opacity:.85}
+</style>
+</head>
+<body>
+<div id="game"></div><div id="stand"></div><div id="ui"></div>
+<script type="module" src="/dev/ui.ts"></script>
+</body>
+</html>

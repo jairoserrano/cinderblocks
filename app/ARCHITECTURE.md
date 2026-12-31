@@ -1,0 +1,56 @@
+# Arquitectura de Iriblocks
+
+Un solo código en Dart para Android (teléfono y TV), iOS, Windows, macOS, Linux y web.
+Motor 3D: `flutter_scene`. Las dependencias van en una sola dirección:
+
+```
+ui/  ──▶  game/  ──▶  scene/  ──▶  packages/core
+widgets    une todo     dibuja       reglas (Dart puro)
+```
+
+| Carpeta | Qué contiene | Puede importar |
+|---|---|---|
+| `packages/core` | Simulación, reglas, catálogos, guardado. Paquete aparte sin Flutter: `dart test` tarda segundos. | Solo `dart:` |
+| `lib/scene` | Dibuja el estado del núcleo con `flutter_scene`. Nunca lo modifica. | `core/`, `flutter_scene`, `dart:ui` |
+| `lib/game` | Arranque, bucle, modos, entrada, sonido, guardado. | `core/`, `scene/` |
+| `lib/ui` | Widgets. Lee `HudModel`, pide cosas por `GameActions` y pasa ratón y dedos a `Controls`. | `core`, `game/{hud,controls,input_mode}.dart` |
+| `assets` | Contenido generado por `../tools` (Blender y `tools/content`). | |
+
+`test/architecture_test.dart` comprueba estas reglas; las del núcleo las impone el propio compilador.
+
+## Cómo se comunican
+
+- **Eventos** (`packages/core/lib/events.dart`): la simulación emite (`StarTaken`, `HomeChanged`…); historia, sonido y avisos escuchan. Nadie llama a nadie directamente.
+- **`Obstacle`** (`packages/core/lib/geom.dart`): isla, bloques, muebles y vecinos. Física, cámara y construcción solo conocen esa interfaz.
+- **`Visual`** (`scene/visual.dart`): un nodo y un `update(dt)` por sistema.
+- **`HudModel`**: `ValueNotifier` por dato. Solo se escribe cuando cambia.
+- **Entrada por acciones** (`game/controls.dart`): teclado, ratón, táctil, mando y control de TV producen las mismas acciones. Con un menú abierto (`playing = false`) los mismos botones mueven la selección.
+- **Sonido** (`game/sound.dart`): todo se calcula al arrancar en otro hilo, sin archivos (`core/sound`). Escucha eventos y sigue a la cámara. La música tiene su propio interruptor; con la aplicación oculta calla todo.
+- **Guardado** (`game/saves.dart`): lo pide `Game` cuando ocurre algo que se conserva; como mucho una escritura por segundo.
+- **Construir** (`game/build_mode.dart`): cada aparato apunta a su manera (puntero, cruz central o cursor de celda); las reglas son las mismas (`core/build/builder.dart`).
+
+## Cómo ampliar
+
+| Para añadir… | Se toca |
+|---|---|
+| Un bloque | una línea al final de `packages/core/lib/catalog/blocks.dart` y su dibujo en `tools/content/block-textures.ts` |
+| Un mueble | una línea en `packages/core/lib/catalog/furniture.dart` y su modelo en `tools/blender/build_furniture.py` |
+| Ropa, pelo, sombreros | `packages/core/lib/catalog/looks.dart` y `tools/blender/build_avatar.py` |
+| Un vecino o misión | `packages/core/lib/catalog/npcs.dart`, `packages/core/lib/story/` |
+| Otra isla o casa | `tools/content/` (genera JSON y modelos; el juego no cambia) |
+| Una pestaña del creador | una entrada en `_tabs` de `ui/creator.dart` |
+| Un botón o tecla | una línea en `_presses` de `game/controls.dart` |
+| Un sonido | un valor de `Cue` y su receta en `core/sound/synth.dart` |
+| Una canción | sus acordes y su melodía en `songs`, en `core/sound/music.dart` |
+| Un sonido de lugar | un valor de `Loop` y su volumen según la posición en `core/sound/ambience.dart` |
+| Otro tipo de obstáculo | una clase que implemente `Obstacle`, registrada en `game/game.dart` |
+
+## Reglas de velocidad
+
+1. En `update` no se crean objetos: ni listas, ni closures, ni matrices, ni cadenas. Se reutilizan campos.
+2. Todo lo repetido va en `InstancedMesh`; los materiales se comparten.
+3. Lo que no se mueve lleva `shadowStatic = true` (en cada nodo con malla).
+4. Las colisiones se piden por región (`collect`), nunca recorriendo todo.
+5. La interfaz no se reconstruye por frame. Lo que cambia cada frame se dibuja con `CustomPaint(repaint:)` o `Transform` acotado.
+6. Lo que depende de la potencia del aparato sale de `scene/quality.dart`.
+7. Se mide en `--profile`, no en debug.

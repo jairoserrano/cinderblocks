@@ -1,0 +1,7 @@
+node_modules
+dist
+*.blend1
+dev/shots
+__pycache__
+*.log
+.claude/settings.local.json

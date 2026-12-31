@@ -1,0 +1,37 @@
+// La luz de toy.fmat para lo translúcido: cristales, sombras redondas, rótulos y piezas a medio colocar.
+// "flow" es el agua de los muebles: chorros que caen en vertical y ondas en lo horizontal.
+material {
+  name: "Glass",
+  shading_model: unlit,
+  blending: alpha,
+  features: [textured, flow],
+  parameters: [
+    { name: "color", type: vec4, default: [1.0, 1.0, 1.0, 1.0] },
+    { name: "glow", type: float, default: 0.0 },
+    { name: "time", type: float, default: 0.0 },
+    { name: "map", type: sampler2D, hint: default_white },
+  ],
+}
+
+fragment {
+  vec3 Linear(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
+
+  void Surface(inout MaterialInputs material) {
+    vec4 c = GetVertexColor() * material_params.color;
+    if (feature_textured) {
+      vec4 t = texture(map, GetUV0());
+      c *= vec4(Linear(t.rgb), t.a);
+    }
+    vec3 n = GetWorldNormal();
+    if (feature_flow) {
+      vec3 p = GetWorldPosition();
+      float t = material_params.time;
+      float drop = fract(p.y * 2.6 + t * 3.2 + sin(p.x * 71.0 + p.z * 53.0) * 2.0);
+      float ripple = 0.85 + 0.15 * sin((p.x + p.z) * 34.0 - t * 5.0);
+      c.a *= mix(0.35 + 0.65 * step(0.35, drop), ripple, step(0.7, abs(n.y)));
+    }
+    vec3 light = mix(vec3(0.52, 0.47, 0.50), vec3(0.62, 0.70, 0.86), n.y * 0.5 + 0.5)
+        + vec3(0.78, 0.70, 0.56) * max(dot(n, vec3(0.483, 0.743, -0.464)), 0.0);
+    material.base_color = vec4(c.rgb * mix(light, vec3(1.35), material_params.glow), c.a);
+  }
+}

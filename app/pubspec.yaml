@@ -1,0 +1,49 @@
+name: iriblocks
+description: "Iriblocks: una isla de bloques para explorar, construir y decorar."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_scene: ^0.25.1
+  flutter_scene_input: ^0.1.1
+  flutter_soloud: ^5.6.1
+  iriblocks_core:
+    path: packages/core
+  hooks: ^2.2.0
+  material_ui: ^1.14.0
+  shared_preferences: ^2.5.6
+  vector_math: ^2.4.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+  shared_preferences_platform_interface: ^2.4.2
+
+flutter:
+  uses-material-design: true
+  assets:
+    # Modelos, materiales y texturas compilados por hook/build.dart
+    - flutter_scene_generated/
+    - path: flutter_scene_generated/metal_ios/
+      platforms: [ios]
+    - path: flutter_scene_generated/metal_desktop/
+      platforms: [macos]
+    - path: flutter_scene_generated/opengl_es_vulkan/
+      platforms: [android, linux, windows]
+    - path: flutter_scene_generated/opengl_es/
+      platforms: [web]
+    - assets/world/
+    - assets/textures/
+    - assets/thumbs/
+    - assets/thumbs/blocks/
+  fonts:
+    - family: Fredoka
+      fonts:
+        - asset: assets/fonts/Fredoka.ttf

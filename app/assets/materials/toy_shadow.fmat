@@ -1,0 +1,52 @@
+// La luz de toy.fmat con las sombras del sol y las lámparas cercanas.
+material {
+  name: "ToyShadow",
+  shading_model: lit,
+  environment_lighting: false,
+  features: [textured, cutout, sway],
+  parameters: [
+    { name: "color", type: vec4, default: [1.0, 1.0, 1.0, 1.0] },
+    { name: "glow", type: float, default: 0.0 },
+    { name: "bend", type: float, default: 0.0 },
+    { name: "time", type: float, default: 0.0 },
+    { name: "map", type: sampler2D, hint: default_white },
+  ],
+}
+
+vertex {
+  void Vertex(inout VertexInputs vertex) {
+    if (feature_sway) {
+      vec3 at = vertex.model_transform[3].xyz;
+      float phase = at.x * 0.35 + at.z * 0.27, a = vertex.position.y * vertex.position.y * material_params.bend, t = material_params.time;
+      vertex.world_position += vec3(sin(t * 1.5 + phase) * a, 0.0, cos(t * 1.1 + phase * 1.7) * a * 0.7);
+    }
+  }
+}
+
+fragment {
+  vec3 Linear(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
+
+  void Surface(inout MaterialInputs material) {
+    vec4 c = GetVertexColor() * material_params.color;
+    if (feature_textured) {
+      vec4 t = texture(map, GetUV0());
+      c *= vec4(Linear(t.rgb), t.a);
+    }
+    if (feature_cutout) {
+      if (c.a < 0.5) discard;
+      c.a = 1.0;
+    }
+    vec3 ambient = mix(vec3(0.52, 0.47, 0.50), vec3(0.62, 0.70, 0.86), GetWorldNormal().y * 0.5 + 0.5);
+    material.emissive = c.rgb * mix(ambient, vec3(1.35), material_params.glow);
+    material.base_color = vec4(c.rgb * (1.0 - material_params.glow), c.a);
+  }
+
+  LightTerms Light(MaterialInputs material, LightContext light) {
+    float facing = max(dot(light.normal, light.light_vector), 0.0);
+    vec3 power = light.type < 0.5 ? vec3(0.78, 0.70, 0.56) * light.shadow : light.radiance * 0.3;
+    LightTerms t;
+    t.diffuse = material.base_color.rgb * power * facing;
+    t.specular = vec3(0.0);
+    return t;
+  }
+}

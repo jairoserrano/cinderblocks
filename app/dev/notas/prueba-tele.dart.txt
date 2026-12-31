@@ -1,0 +1,283 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:material_ui/material_ui.dart' hide Material;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_scene/scene.dart';
+import 'package:vector_math/vector_math.dart' as vm;
+
+import 'out_stub.dart' if (dart.library.io) 'out_io.dart';
+
+void main() => runApp(const MaterialApp(debugShowCheckedModeBanner: false, home: Spike()));
+
+class Spike extends StatefulWidget {
+  const Spike({super.key});
+  @override
+  State<Spike> createState() => _SpikeState();
+}
+
+vm.Vector4 lin(String hex) {
+  final v = int.parse(hex.substring(1), radix: 16);
+  double f(int c) { final s = c / 255; return s <= 0.04045 ? s / 12.92 : math.pow((s + 0.055) / 1.055, 2.4).toDouble(); }
+  return vm.Vector4(f(v >> 16 & 255), f(v >> 8 & 255), f(v & 255), 1);
+}
+
+class _SpikeState extends State<Spike> {
+  final scene = Scene();
+  final key = GlobalKey();
+  bool ready = false;
+  String info = 'Cargando…';
+  final ui_ = <double>[], raster = <double>[], total = <double>[];
+  final avatars = <Node>[];
+  double t = 0;
+  int shots = 0;
+  late final List<Future<void> Function()> steps;
+
+  @override
+  void initState() {
+    super.initState();
+    SchedulerBinding.instance.addTimingsCallback((ts) {
+      for (final f in ts) {
+        ui_.add(f.buildDuration.inMicroseconds / 1000);
+        raster.add(f.rasterDuration.inMicroseconds / 1000);
+        total.add(f.totalSpan.inMicroseconds / 1000);
+      }
+    });
+    load().catchError((Object e, StackTrace s) { out('ERROR $e\n$s'); setState(() => info = '$e'); });
+  }
+
+  Future<void> load() async {
+    final sw = Stopwatch()..start();
+    await Scene.initializeStaticResources();
+    out('recursos ${sw.elapsedMilliseconds} ms');
+    final data = jsonDecode(await rootBundle.loadString('assets/world.json')) as Map<String, dynamic>;
+    final models = await Future.wait([loadScene('assets/props.glb'), loadScene('assets/avatar.glb'), loadScene('assets/accessories.glb')]);
+    out('modelos ${sw.elapsedMilliseconds} ms');
+    final props = models[0];
+    final toys = <Material, Material>{}, toysS = <Material, Material>{};
+    final swap = <void Function(int)>[];
+    Future<void> make(Material m) async {
+      if (toys.containsKey(m) || m is! PhysicallyBasedMaterial) return;
+      for (final (file, map) in [('toy', toys), ('toy_shadow', toysS)]) {
+        final t = await loadFmatMaterial('assets/materials/$file.fmat');
+        t.parameters.setVec4('color', m.baseColorFactor);
+        final tex = m.baseColorTextureSource;
+        if (tex != null) t.parameters.setTextureSource('map', tex);
+        map[m] = t;
+      }
+    }
+    Material pick(Material m, int k) => k == 0 ? m : (k == 1 ? toys : toysS)[m] ?? m;
+    for (final n in props.children) { for (final p in n.mesh?.primitives ?? const <MeshPrimitive>[]) { await make(p.material); } }
+    final byProp = <String, List<Map<String, dynamic>>>{};
+    for (final it in (data['ITEMS'] as List).cast<Map<String, dynamic>>()) {
+      byProp.putIfAbsent(it['p'] as String, () => []).add(it);
+    }
+    var instances = 0, batches = 0;
+    byProp.forEach((p, items) {
+      final src = props.getChildByName(p);
+      final mesh = src?.mesh;
+      if (mesh == null) { out('falta $p'); return; }
+      for (final prim in mesh.primitives) {
+        for (var k = 0; k < 3; k++) {
+        final im = InstancedMesh(geometry: prim.geometry, material: pick(prim.material, k));
+        for (final it in items) {
+          double n(String k) => (it[k] as num).toDouble();
+          im.addInstance(
+            vm.Matrix4.compose(vm.Vector3(n('x'), n('y'), n('z')), vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), n('yaw')), vm.Vector3.all(n('s'))),
+            color: it['tint'] == null ? null : lin(it['tint'] as String),
+          );
+          instances++;
+        }
+        batches++;
+        final node = Node(name: p)..addComponent(InstancedMeshComponent(im));
+        node.shadowStatic = true;
+        node.visible = k == 0;
+        swap.add((q) => node.visible = q == k);
+        if (RegExp(r'^(flowers|grass|towel)').hasMatch(p)) node.shadowCastingMode = ShadowCastingMode.off;
+        scene.add(node);
+        }
+      }
+    });
+    scene.add(terrain(data)..shadowStatic = true);
+    scene.add(house(data)..shadowStatic = true);
+    for (var i = 0; i < 8; i++) {
+      final a = models[1].clone()..position = vm.Vector3(-3.5 + i.toDouble(), 0.62, -2);
+      final hair = models[2].children.isEmpty ? null : null;
+      if (hair != null) a.add(hair);
+      avatars.add(a);
+      scene.add(a);
+    }
+    dumpTree(models[1], 0);
+    final sun = DirectionalLight(direction: vm.Vector3(-0.52, -0.8, 0.5), intensity: 4.1, castsShadow: true)
+      ..color = lin('#fff1d8').xyz
+      ..shadowMaxDistance = 70
+      ..shadowCascadeCount = 2
+      ..shadowMapResolution = 2048;
+    scene.directionalLight = sun;
+    scene.skybox = Skybox(GradientSkySource(zenithColor: lin('#4aa8ff').xyz, horizonColor: lin('#cdeeff').xyz, groundColor: lin('#cdeeff').xyz));
+    scene.fog
+      ..enabled = true
+      ..mode = FogMode.linear
+      ..color = lin('#cdeeff').xyz
+      ..start = 90
+      ..end = 480;
+    scene.toneMapping = ToneMappingMode.pbrNeutral;
+    out('escena ${sw.elapsedMilliseconds} ms; instancias $instances en $batches lotes');
+    setState(() => ready = true);
+    await Future<void>.delayed(const Duration(seconds: 5));
+    Future<void> walk(Node n) async {
+      for (final p in n.mesh?.primitives ?? const <MeshPrimitive>[]) {
+        final original = p.material;
+        await make(original);
+        swap.add((k) => p.material = pick(original, k));
+      }
+      for (final c in n.children) { await walk(c); }
+    }
+    await walk(scene.root);
+    out('materiales ${toys.length}');
+    void use(int k) { for (final f in swap) f(k); }
+    final configs = <(String, void Function())>[
+      ('toy x1 msaa', () { use(1); sun.castsShadow = false; }),
+      ('toy x1 sin aa', () { scene.antiAliasingMode = AntiAliasingMode.none; }),
+      ('toy x0.75 msaa', () { scene.antiAliasingMode = AntiAliasingMode.msaa; scene.renderScale = 0.75; }),
+      ('toysombra 1024x1 x0.75', () { use(2); sun..castsShadow = true..shadowMapResolution = 1024..shadowCascadeCount = 1..shadowMaxDistance = 30; }),
+      ('toysombra 1024x1 x1', () { scene.renderScale = 1; }),
+      ('pbr sin sombra x0.75', () { use(0); sun.castsShadow = false; scene.renderScale = .75; }),
+    ];
+    for (final (name, apply) in configs) {
+      apply();
+      for (final v in [0, 1]) {
+        view = v;
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        out('VISTA $name $v');
+        ui_.clear(); raster.clear(); total.clear();
+        await Future<void>.delayed(const Duration(seconds: 4));
+        out('$name ${v == 0 ? 'plaza' : 'casa'}: ${stat('ui', ui_)} ${stat('raster', raster)} fps≈${(ui_.length / 4).toStringAsFixed(0)}');
+      }
+    }
+    out('FIN');
+  }
+
+  void dumpTree(Node n, int d) {
+    out('${'  ' * d}${n.name} ${n.mesh?.primitives.map((p) => '${p.material.runtimeType}:${p.material.name}').join(',') ?? ''}');
+    for (final c in n.children) dumpTree(c, d + 1);
+  }
+
+  String stat(String n, List<double> v) {
+    if (v.isEmpty) return '$n -';
+    final s = [...v]..sort();
+    return '$n p50 ${s[s.length ~/ 2].toStringAsFixed(1)} p95 ${s[(s.length * .95).floor()].toStringAsFixed(1)} max ${s.last.toStringAsFixed(1)}';
+  }
+
+  Future<void> shot(String name) async {
+    try {
+      final b = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final img = await b.toImage();
+      final png = await img.toByteData(format: ui.ImageByteFormat.png);
+      await save('$name.png', png!.buffer.asUint8List());
+    } catch (e) { out('captura $name: $e'); }
+  }
+
+  int view = 0;
+  Camera camera(Duration e) {
+    final s = e.inMicroseconds / 1e6;
+    return switch (view) {
+      0 => PerspectiveCamera(position: vm.Vector3(math.sin(s * .15) * 9, 4.5, -11), target: vm.Vector3(0, 1.4, 0), fovRadiansY: 1.0, fovFar: 600),
+      1 => PerspectiveCamera(position: vm.Vector3(-62 + math.sin(s * .2) * 3, 9, 14), target: vm.Vector3(-84, 3, -2), fovRadiansY: 1.0, fovFar: 600),
+      _ => PerspectiveCamera(position: vm.Vector3(50, 34, -70), target: vm.Vector3(-10, 0, 10), fovRadiansY: 1.0, fovFar: 600),
+    };
+  }
+
+  Node terrain(Map<String, dynamic> d) {
+    final nx = d['NX'] as int, nz = d['NZ'] as int, lv = (d['LEVELS'] as List).cast<num>();
+    final x0 = (d['X0'] as num).toDouble(), z0 = (d['Z0'] as num).toDouble();
+    const cell = 2.0, h = 0.35;
+    int level(int i, int j) => i < 0 || j < 0 || i >= nx || j >= nz ? -99 : lv[j * nx + i].toInt();
+    final b = Quads();
+    for (var j = 0; j < nz; j++) {
+      for (var i = 0; i < nx; i++) {
+        final l = level(i, j);
+        if (l == -99) continue;
+        final x = x0 + i * cell, z = z0 + j * cell, y = l * h;
+        final c = lin(l < -1 ? '#fbdc92' : (i + j).isOdd ? '#62c944' : '#59be3d');
+        b.quad([x, y, z + cell, x + cell, y, z + cell, x + cell, y, z, x, y, z], [0, 1, 0], c);
+        for (final (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)]) {
+          final m = level(i + dx, j + dz), low = m == -99 ? -5.0 : m * h;
+          if (low >= y) continue;
+          final (ax, az, bx, bz) = dx > 0 ? (x + cell, z + cell, x + cell, z) : dx < 0 ? (x, z, x, z + cell) : dz > 0 ? (x, z + cell, x + cell, z + cell) : (x + cell, z, x, z);
+          b.quad([ax, low, az, bx, low, bz, bx, y, bz, ax, y, az], [dx.toDouble(), 0, dz.toDouble()], lin('#a58fe0'));
+        }
+      }
+    }
+    out('terreno ${b.pos.length ~/ 3} vértices');
+    return Node(name: 'terreno', mesh: Mesh(b.build(), matte()));
+  }
+
+  PhysicallyBasedMaterial matte() => PhysicallyBasedMaterial()..metallicFactor = 0..roughnessFactor = 0.9;
+
+  Node house(Map<String, dynamic> d) {
+    final p = (d['PREFABS'] as List).cast<Map<String, dynamic>>().firstWhere((e) => e['id'] == 'castillo');
+    final cells = <int, String>{};
+    int k(int x, int y, int z) => (x + 1) * 10000 + (y + 1) * 100 + z + 1;
+    for (final b in (p['blocks'] as List).cast<Map<String, dynamic>>()) {
+      cells[k(b['x'] as int, b['y'] as int, b['z'] as int)] = b['id'] as String;
+    }
+    final q = Quads();
+    for (final b in (p['blocks'] as List).cast<Map<String, dynamic>>()) {
+      final x = b['x'] as int, y = b['y'] as int, z = b['z'] as int;
+      final hash = (b['id'] as String).hashCode;
+      final c = vm.Vector4(.3 + (hash & 7) / 12, .3 + (hash >> 3 & 7) / 12, .3 + (hash >> 6 & 7) / 12, 1);
+      q.cube(-96.0 + x, y.toDouble(), -14.0 + z, c, (dx, dy, dz) => cells.containsKey(k(x + dx, y + dy, z + dz)));
+    }
+    out('casa ${q.pos.length ~/ 3} vértices');
+    return Node(name: 'casa', mesh: Mesh(q.build(), matte()));
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+        key: key,
+        child: Stack(children: [
+          if (ready)
+            SceneView(scene, warmUp: true, cameraBuilder: camera, onTick: (_, dt) {
+              t += dt;
+              for (var i = 0; i < avatars.length; i++) {
+                final a = avatars[i];
+                a.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), math.pi + math.sin(t + i) * .5);
+                for (final (n, s) in const [('ArmL', 1.0), ('ArmR', -1.0), ('LegL', -1.0), ('LegR', 1.0)]) {
+                  a.getChildByName(n)?.rotation = vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.sin(t * 8 + i) * .7 * s);
+                }
+              }
+            })
+          else
+            Center(child: Text(info)),
+          const Positioned(left: 16, top: 16, child: Text('Iriblocks · prueba', style: TextStyle(fontSize: 22, color: Color(0xffffffff), decoration: TextDecoration.none))),
+        ]),
+      );
+}
+
+class Quads {
+  final pos = <double>[], nor = <double>[], col = <double>[];
+  final ix = <int>[];
+  void quad(List<double> p, List<double> n, vm.Vector4 c) {
+    final b = pos.length ~/ 3;
+    pos.addAll(p);
+    for (var i = 0; i < 4; i++) { nor.addAll(n); col.addAll([c.x, c.y, c.z, 1]); }
+    ix.addAll([b, b + 1, b + 2, b, b + 2, b + 3]);
+  }
+  void cube(double x, double y, double z, vm.Vector4 c, bool Function(int, int, int) solid) {
+    final X = x + 1, Y = y + 1, Z = z + 1;
+    if (!solid(0, 1, 0)) quad([x, Y, Z, X, Y, Z, X, Y, z, x, Y, z], [0, 1, 0], c);
+    if (!solid(0, -1, 0)) quad([x, y, z, X, y, z, X, y, Z, x, y, Z], [0, -1, 0], c);
+    if (!solid(1, 0, 0)) quad([X, y, Z, X, y, z, X, Y, z, X, Y, Z], [1, 0, 0], c);
+    if (!solid(-1, 0, 0)) quad([x, y, z, x, y, Z, x, Y, Z, x, Y, z], [-1, 0, 0], c);
+    if (!solid(0, 0, 1)) quad([x, y, Z, X, y, Z, X, Y, Z, x, Y, Z], [0, 0, 1], c);
+    if (!solid(0, 0, -1)) quad([X, y, z, x, y, z, x, Y, z, X, Y, z], [0, 0, -1], c);
+  }
+  MeshGeometry build() => MeshGeometry.fromArrays(positions: Float32List.fromList(pos), normals: Float32List.fromList(nor), colors: Float32List.fromList(col), indices: ix);
+}

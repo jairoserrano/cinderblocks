@@ -1,0 +1,34 @@
+/// Núcleo de Iriblocks: todo lo que se puede simular y probar sin dibujar.
+library;
+
+export 'avatar/animator.dart';
+export 'avatar/look.dart';
+export 'build/prefab.dart';
+export 'catalog/blocks.dart';
+export 'catalog/furniture.dart';
+export 'catalog/looks.dart';
+export 'catalog/lot.dart';
+export 'catalog/npcs.dart';
+export 'events.dart';
+export 'furniture/furniture_store.dart';
+export 'furniture/shapes.dart';
+export 'geom.dart';
+export 'mesh_data.dart';
+export 'story/intro.dart';
+export 'story/story.dart';
+export 'voxel/block_model.dart';
+export 'voxel/mesher.dart';
+export 'voxel/voxel_grid.dart';
+export 'world/island.dart';
+export 'world/world_sim.dart';
+export 'build/builder.dart';
+export 'build/tool.dart';
+export 'player/follow_camera.dart';
+export 'player/player.dart';
+export 'player/steering.dart';
+export 'catalog/names.dart';
+export 'save/save_data.dart';
+export 'sound/ambience.dart';
+export 'sound/music.dart';
+export 'sound/steps.dart' hide Band;
+export 'sound/synth.dart';
