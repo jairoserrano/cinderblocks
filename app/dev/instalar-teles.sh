@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Instala el último APK en las teles indicadas. Android cierra el juego al actualizarlo, así que si se está jugando se deja para después.
-# Uso: dev/instalar-teles.sh [--esperar] 192.168.88.32 192.168.88.3
+# Uso: dev/instalar-teles.sh [--esperar] <ip de la tele>…
 #   --esperar: hasta tres horas, a que el juego lleve 20 segundos sin verse en pantalla.
 ADB=${ADB:-$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe}
 APP=dev.jairoserrano.cinderblocks

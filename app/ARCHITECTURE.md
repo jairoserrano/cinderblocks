@@ -1,6 +1,6 @@
 # Arquitectura de Cinderblocks
 
-Un solo código en Dart para Android (teléfono y TV), iOS, Windows, macOS, Linux y web.
+Un solo código en Dart para Android (teléfono y TV), iOS, Windows, macOS, Linux y web. Comprobado en Android y Windows; en los demás falta compilarlo y probarlo.
 Motor 3D: `flutter_scene`. Las dependencias van en una sola dirección:
 
 ```

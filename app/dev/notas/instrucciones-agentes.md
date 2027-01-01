@@ -1,8 +1,10 @@
 # Cinderblocks nativo: instrucciones comunes
 
-Juego de bloques original (tipo Roblox/Minecraft) para una niña de 11 años. Ya existe completo en web (TypeScript + Three.js, en `C:/Users/jairo/Proyectos/iriblocks/src`): es la **especificación** de reglas, textos y aspecto. Lo pasamos a Flutter nativo con `flutter_scene`, un solo código para Android (teléfono y TV), iOS, Windows, macOS, Linux y web. El usuario pide: sin código repetido, muy rápido, y una arquitectura que se amplíe sin perder velocidad.
+> Notas de cuando el juego se pasó de la web a Flutter (antes de la 0.1). Se guardan como recuerdo; lo vigente está en `../../ARCHITECTURE.md` y `../../PROGRESO.md`.
 
-Lee primero `C:/Users/jairo/Proyectos/iriblocks/app/ARCHITECTURE.md` y los contratos de tu módulo. Los contratos (clases con `throw UnimplementedError()`) son de otros también: conserva nombres y firmas públicas. Puedes añadir miembros públicos si hacen falta (dilo en tu informe). Si algo del contrato no sirve, resuélvelo de la forma menos invasiva y dilo.
+Juego de bloques original (tipo Roblox/Minecraft) para una niña de 11 años. Ya existe completo en web (TypeScript + Three.js, en `src`): es la **especificación** de reglas, textos y aspecto. Lo pasamos a Flutter nativo con `flutter_scene`, un solo código para Android (teléfono y TV), iOS, Windows, macOS, Linux y web. El usuario pide: sin código repetido, muy rápido, y una arquitectura que se amplíe sin perder velocidad.
+
+Lee primero `app/ARCHITECTURE.md` y los contratos de tu módulo. Los contratos (clases con `throw UnimplementedError()`) son de otros también: conserva nombres y firmas públicas. Puedes añadir miembros públicos si hacen falta (dilo en tu informe). Si algo del contrato no sirve, resuélvelo de la forma menos invasiva y dilo.
 
 ## Aparato más débil: la tele real del usuario
 TCL con Android 12, **32 bits (armv7), 2 GB de RAM con ~160 MB libres, Mali-G57, 1080p**, mando a distancia. Medido ahí con la isla entera: calidad de PC 12 fps; sin sombras proyectadas y al 70 % de resolución, 45-61 fps. Manda el coste por píxel: materiales sencillos, poca transparencia superpuesta, nada de efectos de pantalla. El hilo de interfaz también cuenta: 8 personajes animados suman unos 15 ms de CPU por frame, así que cuantos menos nodos y piezas por personaje, mejor. Lo que dependa de potencia sale de `Quality` (`app/lib/scene/quality.dart`).
@@ -12,7 +14,7 @@ TCL con Android 12, **32 bits (armv7), 2 GB de RAM con ~160 MB libres, Mali-G57,
 - No es un repositorio git. No hagas commits ni crees repositorios.
 - Un hook reescribe algunos comandos de shell. Si te niegan uno que contiene `ls`, reenvía una vez exactamente la versión reescrita; si se vuelve a negar, usa Glob/Read/Grep o `find`.
 - No uses `python - <<EOF` en Git Bash (se cuelga). Usa node para scripts cortos.
-- Motor: fuente en `C:/Users/jairo/AppData/Local/Pub/Cache/hosted/pub.dev/flutter_scene-0.25.1/lib`, guías en `SCRATCH/fs/skills/*`. Ejemplo que ya funciona (instancias, terreno, sombras, niebla): `SCRATCH/spike/lib/main.dart`. SCRATCH = `C:/Users/jairo/AppData/Local/Temp/claude/s/630255370978/scratchpad`.
+- Motor: fuente en `<caché de pub>/flutter_scene-0.25.1/lib`, guías en `SCRATCH/fs/skills/*`. Ejemplo que ya funciona (instancias, terreno, sombras, niebla): `SCRATCH/spike/lib/main.dart`. SCRATCH = una carpeta temporal.
 
 ## Cómo se comprueba
 - Núcleo: `cd app/packages/core && dart test test/tu_archivo_test.dart` y `dart analyze` (segundos). Pruebas concretas de comportamiento, incluido datos dañados al cargar.
