@@ -50,10 +50,13 @@ extension AdventureQuests on Adventure {
     if (chapter == Chapter.mundos) {
       final momo = cat(KittenId.momo);
       add('momo', 'Un ovillo tembloroso', 'Alguien se esconde en la plaza del pueblo. Acércate despacio.', null, (_) => _spotOf(momo.pos), done: momo.friend);
+      // Con el pueblo en alerta, lo primero es el pueblo.
+      final alarm = siege.step.index < SiegeStep.rescate.index;
+      if (alarm) _siegeGoals(add);
       for (final l in atlas.lands) {
         if (openLand(l)) _mainGoals(l, add);
       }
-      _siegeGoals(add);
+      if (!alarm) _siegeGoals(add);
       for (final c in cats) {
         final l = atlas.lands.where((l) => l.def.id == c.kitten.world).firstOrNull;
         if (l != null && l.visited) _kittenGoal(c, l, add);
@@ -115,7 +118,7 @@ extension AdventureQuests on Adventure {
       done: step == SiegeStep.rescate,
     );
     if (step != SiegeStep.rescate) return;
-    final luna = atlas.land(WorldId.luna), nido = atlas.land(WorldId.nido);
+    final luna = atlas.land(WorldId.luna), gruta = atlas.land(WorldId.gruta);
     add(
       'rescate',
       'Rescata a la princesa Stella',
@@ -126,11 +129,13 @@ extension AdventureQuests on Adventure {
     );
     if (saga.index < SagaStep.camino.index) return;
     add(
-      'vibora',
-      swapped ? 'Salva a ${twin.name}' : 'La mirada de la víbora',
-      nido.saved ? 'Sube al nido, en lo alto de la montaña, y devuélvele a Tizón sus tesoros.' : 'Consigue el Espejo de Hielo y los tesoros de Tizón.',
-      nido.saved ? WorldId.nido : (atlas.land(WorldId.cumbre).saved ? WorldId.nido : WorldId.cumbre),
-      (_) => nest,
+      'bruja',
+      swapped ? 'Salva a ${twin.name}' : 'La bruja de la cueva',
+      gruta.saved
+          ? 'Entra en la cueva y devuélvele a la bruja sus juguetes. Con cuidado.'
+          : 'Consigue el Espejo de Hielo, gánate a Ventisca y encuentra los juguetes de la cueva.',
+      _beaten(WorldId.cumbre) ? WorldId.gruta : WorldId.cumbre,
+      (_) => cave,
       done: free,
     );
   }
@@ -142,12 +147,12 @@ extension AdventureQuests on Adventure {
     if (id == WorldId.selva && armor) {
       add(
         'malva',
-        'La bruja de la selva',
+        'La casa de la seta',
         l.visited
-            ? 'Su casa parece una seta y echa humo morado. Pregúntale por la maldición.'
-            : 'Dicen que en Selva Gigante vive una bruja que sabe de maldiciones. ${l.def.route}',
+            ? 'Entre los árboles hay una casa abandonada con un caldero. Busca allí cómo romper la maldición.'
+            : 'La armadura la firmó una tal Malva, que vivía en una casa con forma de seta, en Selva Gigante. ${l.def.route}',
         id,
-        (_) => _spotOf(malva.pos),
+        (_) => l.mark,
         done: _met || blessed,
       );
     }
@@ -168,7 +173,19 @@ extension AdventureQuests on Adventure {
       add('cueva', 'La cueva que susurra', 'Algo brilla dentro de la cueva de ${l.def.name}. Y dice tu nombre muy bajito.', id, (_) => l.mark, done: armor);
     }
     if (id == WorldId.selva && l.saved && armor) {
-      add('encanto', 'El encantamiento', '¡Ya tienes los tres ingredientes! Llévaselos a Malva.', id, (_) => _spotOf(malva.pos), done: blessed);
+      add('encanto', 'El encantamiento', '¡Ya tienes los tres ingredientes! Échalos en el caldero de la casa abandonada.', id, (_) => l.mark, done: blessed);
+    }
+    final boss = bossOf(l);
+    // Sisi y Malva tienen su propia misión.
+    if (l.saved && id != WorldId.luna && id != WorldId.gruta) {
+      add(
+        'jefe-${id.name}',
+        'Reta a ${boss.foe.name}',
+        '${boss.foe.title} te espera en su arena. Devuélvele las bolas y golpea cuando se canse.',
+        id,
+        (_) => l.arena,
+        done: boss.friend,
+      );
     }
   }
 

@@ -9,7 +9,10 @@ class FollowCamera {
 
   /// Distancia impuesta por el juego (al construir con mando); null = la que eligió quien juega.
   double? hold;
-  double get _distance => hold ?? _chosen;
+
+  /// Lo más cerca que puede estar ahora; con un jefe delante hace falta ver más.
+  double least = 0;
+  double get _distance => hold ?? math.max(_chosen, least);
 
   /// Dónde está y a dónde mira.
   final Pos eye = Pos();

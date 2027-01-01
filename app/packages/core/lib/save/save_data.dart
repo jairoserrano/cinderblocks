@@ -84,6 +84,8 @@ AvatarLook validLook(Object? json, math.Random random) {
   String known(String id, Map<String, String> list, String or) => list.containsKey(id) ? id : or;
   return l.copyWith(
     name: nameError(name) == null ? name : inventName(random),
+    features: known(l.features, features, d.features),
+    beard: known(l.beard, beards, d.beard),
     face: known(l.face, faces, d.face),
     hair: known(l.hair, hairs, d.hair),
     hat: known(l.hat, hats, d.hat),

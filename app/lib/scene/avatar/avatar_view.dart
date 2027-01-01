@@ -63,8 +63,8 @@ class AvatarView extends Visual {
     if (old != null && old.copyWith(name: look.name) == look) return;
     Texture2D? sheet;
     if (old == null ||
-        (old.pattern, old.shirtColor, old.shirtColor2, old.face, old.skinColor) !=
-            (look.pattern, look.shirtColor, look.shirtColor2, look.face, look.skinColor)) {
+        (old.pattern, old.shirtColor, old.shirtColor2, old.face, old.skinColor, old.features) !=
+            (look.pattern, look.shirtColor, look.shirtColor2, look.face, look.skinColor, look.features)) {
       final picture = AvatarSheet.paint(look, detail);
       final image = await picture.toImage((AvatarSheet.width * detail).round(), (AvatarSheet.height * detail).round());
       picture.dispose();
@@ -114,7 +114,7 @@ class AvatarView extends Visual {
     _standing = skirt(sitting: false);
     _sitting = skirt(sitting: true);
     _skirt.mesh = animator.sit > 0.5 ? _sitting : _standing;
-    _face = MeshPrimitive(_closed ? _models.faceClosed : _models.faceOpen, _sheet!);
+    _face = MeshPrimitive(_models.face(look, closed: _closed), _sheet!);
     _faceNode.mesh = Mesh.primitives(primitives: [_face!]);
 
     final back = _models[look.back];
@@ -168,7 +168,7 @@ class AvatarView extends Visual {
       ..setTranslationRaw(0, a.rootY, a.rootZ);
     if (a.eyesClosed != _closed) {
       _closed = a.eyesClosed;
-      _face?.geometry = _closed ? _models.faceClosed : _models.faceOpen;
+      if (_look case final look?) _face?.geometry = _models.face(look, closed: _closed);
     }
     if (_moving.isNotEmpty || _back.mesh != null) _updateBack(a);
     if (_standing != null) _updateSkirt(a);

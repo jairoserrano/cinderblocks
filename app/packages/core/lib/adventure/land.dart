@@ -33,6 +33,12 @@ class Land {
       Spot(_port.x, _port.y, _port.z, 6.5),
       if (def.site case final s? when s.level)
         if (def.at(s.angle, s.distance, 1.5) case final p) Spot(p.x, p.y, p.z, s.radius),
+      if (def.arena case final a when a.level) ...[
+        if (def.at(a.angle, a.distance, 1.5) case final p) ...[
+          Spot(p.x, p.y, p.z, a.radius),
+          if (a.throne != null) Spot(p.x + math.sin(a.yaw ?? a.angle) * _behind, p.y, p.z + math.cos(a.yaw ?? a.angle) * _behind, 4.4),
+        ],
+      ],
       for (final (i, g) in gatesAt.indexed) ...[Spot(g.x, g.y, g.z, 3.6), _step(def, i)],
     ]);
     // La puerta mira hacia dentro: así se la ve al llegar.
@@ -53,6 +59,16 @@ class Land {
   late final Ground ground;
 
   final Spot _port;
+
+  /// Metros del centro de la arena al trono.
+  static const _behind = 13.2;
+
+  /// Centro de la arena; mira hacia donde espera quien manda.
+  late final Spot arena = _arena();
+  Spot _arena() {
+    final a = def.arena, p = def.at(a.angle, a.distance);
+    return Spot(p.x, ground.heightAt(p.x, p.z)!, p.z, a.yaw ?? a.angle);
+  }
 
   /// Portal de vuelta al pueblo; su frente mira hacia dentro.
   late final Spot portal;
@@ -112,11 +128,12 @@ class Land {
       final at = site!;
       keep.add((at.x, at.z, s.radius * 2 + 1));
       _put(s.model, at, 1, null);
-      for (final b in s.boxes) {
+      for (final b in s.boxes.isEmpty ? caveBoxes() : s.boxes) {
         final p = _place(Spot(b.$1, b.$2, b.$3)), q = _place(Spot(b.$4, b.$5, b.$6));
         _props.add(Solid(math.min(p.x, q.x), p.y - 0.4, math.min(p.z, q.z), math.max(p.x, q.x), q.y, math.max(p.z, q.z)));
       }
     }
+    _raise(keep);
     if (_landmarks[def.id] case (_, final half, _)) keep.add((def.x, def.z, half * 3 + 4));
     final cells = [
       for (var c = 0; c < reach.length; c++)
@@ -183,6 +200,44 @@ class Land {
     }
   }
 
+  /// La arena: sus pilares, el trono y sitio libre alrededor.
+  void _raise(List<(double, double, double)> keep) {
+    final d = def.arena, at = arena;
+    if (d.radius > 0) keep.add((at.x, at.z, d.radius * 2 + 3));
+    if (d.model case final m?) {
+      _put(m, at, 1, null);
+      for (final p in ArenaDef.pillars) {
+        final x = at.x + math.sin(at.yaw + p) * ArenaDef.ring, z = at.z + math.cos(at.yaw + p) * ArenaDef.ring;
+        _props.add(Solid(x - 0.6, at.y - 1, z - 0.6, x + 0.6, at.y + 3.2, z + 0.6));
+      }
+    }
+    if (d.throne case final m?) {
+      final s = math.sin(at.yaw), c = math.cos(at.yaw), t = Spot(at.x + s * _behind, at.y, at.z + c * _behind, at.yaw + math.pi);
+      _put(m, t, 1, null);
+      keep.add((t.x, t.z, 13));
+      // Tres gradas y el respaldo, con cajitas que siguen su giro. La escalera se sube andando.
+      final ts = math.sin(t.yaw), tc = math.cos(t.yaw);
+      void block(double u, double v, double half, double top) {
+        final x = t.x + tc * u + ts * v, z = t.z - ts * u + tc * v;
+        _props.add(Solid(x - half, t.y - 1, z - half, x + half, t.y + top, z + half));
+      }
+
+      for (var u = -4.0; u <= 4; u++) {
+        for (var v = -2.5; v <= 2.5; v++) {
+          final top = u.abs() < 3 && v < 0.6 ? 1.72 : (u.abs() < 3.6 && v < 1.6 ? 1.12 : 0.52);
+          block(u, v, 0.62, v < -1 && u.abs() < 1.6 ? 4.6 : top);
+        }
+        if (u.abs() < 1.5) {
+          for (var i = 0; i < 6; i++) {
+            block(u, 3.5 - i * 0.42, 0.45, 0.28 * (i + 1));
+          }
+        }
+      }
+      block(-3.6, -1, 0.6, 5);
+      block(3.6, -1, 0.6, 5);
+    }
+  }
+
   /// Busca junto al portal el sitio más llano para el puesto y aparta lo que estorbe.
   void _openShop() {
     Spot? best;
@@ -223,7 +278,7 @@ class Land {
   /// Lo que se ve desde lejos de cada mundo: modelo, medio ancho y alto con los que se choca.
   static const _landmarks = <WorldId, (String, double, double)>{
     WorldId.arrecife: ('caracola', 3.6, 14),
-    WorldId.selva: ('habichuela', 2.2, 30),
+    WorldId.selva: ('ceiba', 2.2, 20),
     WorldId.luna: ('observatorio', 3.4, 12),
   };
   static String? landmarkOf(WorldId id) => _landmarks[id]?.$1;

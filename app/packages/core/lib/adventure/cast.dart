@@ -57,7 +57,7 @@ const stellaLook = AvatarLook(
   shoesColor: 0xFFD23F,
 );
 
-/// La bruja de la Selva Gigante.
+/// Malva sin su propio hechizo.
 const malvaLook = AvatarLook(
   name: 'Malva',
   skinColor: 0xC18555,

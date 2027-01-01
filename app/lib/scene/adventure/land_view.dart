@@ -99,8 +99,8 @@ class LandView {
     node.add(_near);
   }
 
-  static final _swaying = RegExp('tree|palm|bush|mushroom|arbol|flor'),
-      _soft = RegExp('seaweed|flowers|grass|anemone|hojon'),
+  static final _swaying = RegExp('tree|palm|bush|mushroom|arbol|flor|bambu'),
+      _soft = RegExp('seaweed|flowers|grass|anemone|hojon|helecho|monstera'),
       _bright = RegExp('crystal|estrella|corro');
 
   Batch _batch(String name, List<PropItem> items) {
@@ -139,9 +139,18 @@ class LandView {
       _gates!.add(g.x, g.y, g.z, yaw: g.yaw);
     }
     _near.addAll([_sparks!.node, _gates!.node]);
-    if (land.site case final at? when _models.has('${land.def.site!.model}_luz')) {
-      final model = '${land.def.site!.model}_luz';
-      _near.add((Batch(model, _models.prop(model), glow, still: true, shadows: false)..add(at.x, at.y, at.z, yaw: at.yaw)).node);
+    // Lo que en cada objeto tiene luz propia: ventanas, hogueras, ojos de piedra... y la penumbra de dentro.
+    final dim = _materials.matte(glow: 0.42);
+    for (final MapEntry(key: name, value: items) in land.props.entries) {
+      for (final (part, material) in [('luz', glow), ('dentro', dim)]) {
+        final model = '${name}_$part';
+        if (!_models.has(model)) continue;
+        final b = Batch(model, _models.prop(model), material, still: true, shadows: false);
+        for (final p in items) {
+          b.add(p.x, p.y, p.z, yaw: p.yaw, sx: p.scale);
+        }
+        _near.add(b.node);
+      }
     }
     if (land.props['farol'] case final items?) {
       _near.add((_lamps = Batch('faroles', _models.prop('farol'), _materials.matte(glow: 0.3))).node);

@@ -24,7 +24,7 @@ const _styles = <WorldId, StepStyle>{
   WorldId.selva: StepStyle(['#8fdc62', '#ffb3d6', '#6fd08a', '#ffd27a'], moving: '#c6a4ff', fragile: '#ffe39a', under: 'hoja_paso'),
   WorldId.cumbre: StepStyle(['#e4f2ff', '#bfe2ff', '#d9d2ff'], moving: '#9fc4ff', fragile: '#c9f7ff', under: 'carambano', underTints: ['#a8dcff', '#c9c4ff']),
   WorldId.luna: StepStyle(['#a995ff', '#86b0ff', '#f0a6e6'], moving: '#ffe27a', fragile: '#fff0b0', under: 'media_luna', underTints: ['#ffe27a', '#fff3c4']),
-  WorldId.nido: StepStyle(['#8d82b8', '#a48bb0', '#76709c'], moving: '#ff8f9f', fragile: '#d8b0a0', under: 'humo_paso', underTints: ['#c9c4dc', '#a9a3c4']),
+  WorldId.gruta: StepStyle(['#8d82b8', '#a48bb0', '#76709c'], moving: '#ff8f9f', fragile: '#d8b0a0', under: 'humo_paso', underTints: ['#c9c4dc', '#a9a3c4']),
   WorldId.arrecife: StepStyle(['#6be8dd', '#ffa6c8', '#ffdb78', '#9cc0ff'], under: 'medusa', underTints: ['#ffb0dc', '#ffe2a8', '#c2d6ff']),
 };
 const _plain = StepStyle(['#ffffff', '#e8e0ff']);

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../game/controls.dart';
@@ -26,9 +28,14 @@ class HudLayer extends StatelessWidget {
         valueListenable: hud.build,
         builder: (_, build, _) => Stack(
           children: [
+            Positioned.fill(child: Blows(hud.blows)),
             Align(
               alignment: Alignment.topLeft,
-              child: _Status(onQuests: onQuests, compact: build != null),
+              // Con un jefe delante, solo importa la pelea.
+              child: _Calm(
+                hud.battle,
+                child: _Status(onQuests: onQuests, compact: build != null),
+              ),
             ),
             Align(
               alignment: Alignment.topCenter,
@@ -38,13 +45,15 @@ class HudLayer extends StatelessWidget {
                   BattlePill(hud.battle),
                   GamePill(hud.game),
                   _Together(hud.together),
-                  _Compass(hud: hud),
+                  _Calm(hud.battle, child: _Compass(hud: hud)),
                 ],
               ),
             ),
-            Align(
-              // En un teléfono tumbado, por debajo de la tarjeta de la misión.
-              alignment: Alignment(0, MediaQuery.sizeOf(context).height > 480 ? -0.62 : -0.2),
+            ValueListenableBuilder(
+              valueListenable: hud.battle,
+              // En un teléfono tumbado, por debajo de la tarjeta de la misión; en una pelea, a los pies: arriba está el jefe.
+              builder: (_, b, toasts) =>
+                  Align(alignment: Alignment(0, b != null ? 0.62 : (MediaQuery.sizeOf(context).height > 480 ? -0.62 : -0.2)), child: toasts),
               child: Toasts(queue: hud.toasts),
             ),
             if (mode != InputMode.remote && mode != InputMode.gamepad)
@@ -54,7 +63,14 @@ class HudLayer extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (build == null)
-                      IriButton(focusable: false, onPressed: () => ui.actions.setBuilding(true), child: const Tagged(Icons.construction_rounded, 'Construir')),
+                      _Calm(
+                        hud.battle,
+                        child: IriButton(
+                          focusable: false,
+                          onPressed: () => ui.actions.setBuilding(true),
+                          child: const Tagged(Icons.construction_rounded, 'Construir'),
+                        ),
+                      ),
                     const SizedBox(width: 10),
                     IriButton(focusable: false, onPressed: onPause, padding: const EdgeInsets.all(8), label: 'Menú', child: const Icon(Icons.menu_rounded)),
                   ],
@@ -233,6 +249,20 @@ class _Status extends StatelessWidget {
 }
 
 /// Flecha hacia el objetivo y los metros que faltan.
+/// Se quita de en medio durante una pelea.
+class _Calm extends StatelessWidget {
+  const _Calm(this.battle, {required this.child});
+  final ValueListenable<Object?> battle;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: battle,
+    builder: (_, b, child) => Visibility(visible: b == null, maintainState: true, child: child!),
+    child: child,
+  );
+}
+
 class _Compass extends StatelessWidget {
   const _Compass({required this.hud});
   final HudModel hud;

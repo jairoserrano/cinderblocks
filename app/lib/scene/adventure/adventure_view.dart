@@ -11,8 +11,9 @@ import '../visual.dart';
 import '../world/world_view.dart';
 import 'adventure_models.dart';
 import 'battle_view.dart';
+import 'beasts_view.dart';
+import 'creature_view.dart';
 import 'finale_view.dart';
-import 'flyer_view.dart';
 import 'gear_view.dart';
 import 'kitten_view.dart';
 import 'land_view.dart';
@@ -25,8 +26,8 @@ import 'siege_view.dart';
 class AdventureView extends Visual {
   AdventureView._(this._adventure, this._world, this._materials, this._quality, this._facing, this._models, this._avatars)
     : _cats = KittenView(_adventure.cats, _models, _materials, _quality, _quality.shadowResolution == 0),
-      _dragon = FlyerView(_adventure.dragon, _models.dragon, _materials) {
-    node.addAll([_cats.node, ..._dragon.nodes, _market.node]);
+      _beasts = BeastsView(_adventure, _models, _materials, _quality) {
+    node.addAll([_cats.node, _beasts.node, _market.node]);
   }
 
   final Adventure _adventure;
@@ -37,7 +38,7 @@ class AdventureView extends Visual {
   final AdventureModels _models;
   final AvatarModels _avatars;
   final KittenView _cats;
-  final FlyerView _dragon;
+  final BeastsView _beasts;
   late final _market = MarketView(_adventure.market, _models, _materials);
   @override
   final Node node = Node(name: 'aventura');
@@ -49,7 +50,6 @@ class AdventureView extends Visual {
   SiegeView? _siege;
   BattleView? _battle;
   FinaleView? _finale;
-  FlyerView? _phoenix;
   GearView? _gear;
   AvatarView? _hero;
 
@@ -61,6 +61,9 @@ class AdventureView extends Visual {
 
   /// Lo mismo para quienes juegan en la misma isla.
   GearView gearFor(AvatarView v) => GearView(v, _models, _materials);
+
+  /// En quién van montados.
+  CreatureView mountFor(BossId id, Flyer f) => _beasts.mount(id, f);
 
   static Future<AdventureView> load(
     Adventure adventure,
@@ -96,6 +99,11 @@ class AdventureView extends Visual {
         c.burst(s.x, s.y, s.z, 7, 2.2);
       case CoinsEarned(at: final s?):
         c.burst(s.x, s.y, s.z, 5, 1.8);
+      case Blow(:final at, :final lucky):
+        c.burst(at.x, at.y, at.z, lucky ? 22 : 7, lucky ? 5 : 3);
+      case BeastJoined(:final id):
+        final p = _adventure.beast(id).body.pos;
+        c.bloom(p.x, p.y + 3, p.z, 60, 7);
       case PortalOpened(:final world):
         final p = _adventure.atlas.gate(world).def.at;
         c.bloom(p.x, p.y + 2, p.z, 46, 5);
@@ -112,8 +120,8 @@ class AdventureView extends Visual {
       ..ash = a.ash
       ..festive = a.festive
       ..away = a.here != null
-      ..night = a.here?.def.id == WorldId.luna;
-    _dragon.update(dt, a.time);
+      ..night = a.here?.def.id == WorldId.luna || a.here?.def.id == WorldId.gruta;
+    _beasts.update(dt, a.time);
     _market.update(a.time, a.here?.def.id, _facing);
     if (a.chapter == Chapter.calma) return;
     // Cada pocos frames, como mucho una pieza nueva: ni un tirón al acercarse. La fiesta ya da tiempo a preparar los suelos.
@@ -135,19 +143,16 @@ class AdventureView extends Visual {
     _saga!.update(dt, a.time, _facing);
     // Lo del pueblo se prepara al volver con la armadura arreglada.
     if (_siege == null && a.siege.step != SiegeStep.paz) {
-      node.addAll([
-        (_siege = SiegeView(a, _models, _materials, _quality)).node,
-        ...(_phoenix = FlyerView(a.phoenix, _models.phoenix, _materials, size: 3.3, beat: 4.4)).nodes,
-      ]);
+      node.add((_siege = SiegeView(a, _models, _materials, _quality)).node);
     }
     if (_battle == null && a.battle != null) node.add((_battle = BattleView(a, _materials, _quality)).node);
     _battle?.update(dt, a.time);
     // Lo del final, desde que hay portal de plata; el hielo, en cuanto se tiene a Copo.
-    if (_finale == null && a.saga != SagaStep.espera) node.add((_finale = FinaleView(a, _models, _materials, _quality)).node);
+    if (_finale == null && (a.saga != SagaStep.espera || a.acting == StoryScene.rapto || a.riding != null))
+      node.add((_finale = FinaleView(a, _models, _materials)).node);
     _finale?.update(dt, a.time);
     _siege?.update(dt, a.time);
-    _phoenix?.update(dt, a.time);
-    if (_gear == null && _hero != null && a.gear != 0) _gear = GearView(_hero!, _models, _materials);
+    if (_gear == null && _hero != null && a.gear & 15 != 0) _gear = GearView(_hero!, _models, _materials);
     _gear?.update(a.time, worn ? a.gear : 0, hands: hands);
     for (var i = 0; i < _lands.length; i++) {
       final v = _lands[i];

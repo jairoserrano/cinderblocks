@@ -13,7 +13,7 @@ import 'wire.dart';
 /// Resume lo que dos juegos deben tener igual para entenderse: mensajes, bloques, muebles y mundos.
 /// Si no coincide, uno de los dos está sin actualizar.
 final int netStamp = () {
-  const protocol = 1;
+  const protocol = 3;
   var h = 0x811C9DC5 ^ protocol;
   for (final word in [for (final b in blocks) b.id, for (final f in furniture) f.id, for (final w in WorldId.values) w.name]) {
     for (final c in [...word.codeUnits, 0]) {

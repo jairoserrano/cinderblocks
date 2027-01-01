@@ -45,6 +45,7 @@ void main() => runViewer(() async {
   player.grounded = true;
 
   var slashing = false;
+  Pos? saddled;
   (StoryScene, int, double)? acting;
   var eye = Vector3(0, 5, -20), target = Vector3.zero();
   final only = Platform.environment['MUNDO'],
@@ -61,7 +62,7 @@ void main() => runViewer(() async {
   /// Detrás de quien juega, mirando al contrincante.
   ((double, double, double), (double, double, double)) behind() {
     final p = player.pos,
-        b = adventure.battle?.boss.pos ?? adventure.viper.pos,
+        b = adventure.battle?.boss.pos ?? Pos(p.x + 1, p.y, p.z),
         dx = b.x - p.x,
         dz = b.z - p.z,
         d = math.max(0.1, math.sqrt(dx * dx + dz * dz));
@@ -71,7 +72,7 @@ void main() => runViewer(() async {
   }
 
   /// Una partida con esos mundos a salvo, en ese momento del final.
-  void late(List<WorldId> worlds, String step, {bool swapped = false}) {
+  void late(List<WorldId> worlds, String step, {bool swapped = false, BossId? wild}) {
     acting = null;
     adventure
       ..load({
@@ -89,6 +90,10 @@ void main() => runViewer(() async {
           'armor': true,
           'blessed': true,
           'met': true,
+          'beaten': [
+            for (final b in BossId.values)
+              if (b != wild && (step == 'libre' || step == 'camino' && b != BossId.malva || step == 'luna' && b != BossId.sisi && b != BossId.malva)) b.name,
+          ],
           'siege': const {'step': 'rescate'},
           'finale': {'step': step, 'swapped': swapped},
         },
@@ -122,7 +127,7 @@ void main() => runViewer(() async {
       }
       view.update(dt);
       hero
-        ..place(player.pos.x, player.pos.y, player.pos.z, player.yaw)
+        ..place(saddled?.x ?? player.pos.x, saddled?.y ?? player.pos.y, saddled?.z ?? player.pos.z, player.yaw)
         ..update(dt);
       worlds.update(dt);
       if (slashing) hero.animator.slash();
@@ -183,12 +188,84 @@ void main() => runViewer(() async {
         look('stella-cerca', (5.8, 1.5, -5.2), (7.7, 1.2, -3.4), null, 0.8),
         look('fiesta-final', (-9, 5, -13), (4, 2, 2)),
       ],
+      if (only == 'jefes')
+        for (final f in foes)
+          if (Platform.environment['JEFE'] == null || Platform.environment['JEFE'] == f.id.name) ...[
+            if (f.id != BossId.tizon && f.id != BossId.sisi)
+              Shot(
+                '${f.id.name}-acecha',
+                (0, 0, 0),
+                (0, 0, 1),
+                () {
+                  late(WorldId.values, 'camino', wild: f.id);
+                  final at = spotBy(adventure.landOf(f.id)!.arena, 0, 0.02, -3.5);
+                  player.teleport(at.x, at.y, at.z, adventure.landOf(f.id)!.arena.yaw);
+                },
+                1,
+                () {
+                  final at = adventure.landOf(f.id)!.arena, e = spotBy(at, 2.4, 3, -9), t = spotBy(at, 0, 2.6, 8);
+                  eye = Vector3(e.x, e.y, e.z);
+                  target = Vector3(t.x, t.y, t.z);
+                  return ((e.x, e.y, e.z), (t.x, t.y, t.z));
+                },
+              ),
+            Shot(
+              '${f.id.name}-pelea-0',
+              (0, 0, 0),
+              (0, 0, 1),
+              () {
+                late(WorldId.values, 'libre');
+                final l = adventure.landOf(f.id), at = l == null ? const Spot(0, 0.02, -13.5, 0) : spotBy(l.arena, 0, 0.02, -3.5);
+                player.teleport(at.x, at.y, at.z, l?.arena.yaw ?? 0);
+                adventure
+                  ..update(0.01, player)
+                  ..update(0.01, player)
+                  ..talk(f.id == BossId.malva ? adventure.malva : adventure.beast(f.id))
+                  ..answer(1);
+                adventure.battle!.boss.rainbow = false;
+              },
+              1,
+              behind,
+            ),
+            for (var i = 1; i < 9; i++) Shot('${f.id.name}-pelea-$i', (0, 0, 0), (0, 0, 1), null, 1, behind),
+            Shot(
+              '${f.id.name}-montar',
+              (0, 0, 0),
+              (0, 0, 1),
+              () {
+                if (adventure.landOf(f.id) case final l?) player.teleport(l.entrance.x, l.entrance.y, l.entrance.z, l.entrance.yaw);
+                adventure
+                  ..travel(null)
+                  ..update(0.01, player)
+                  ..ride(adventure.beast(f.id), player);
+                hero.animator.setPosture(Posture.sit);
+              },
+              0.8,
+              () {
+                final a = adventure, m = a.ridden!;
+                player.grounded = !a.flying;
+                if (a.flying) {
+                  for (var i = 0; i < 12; i++) {
+                    a.fly(0.016, player, 0.3, 0.3);
+                  }
+                } else {
+                  m.stride = 9;
+                }
+                final seat = Pos(player.pos.x, player.pos.y, player.pos.z);
+                a.carry(seat, player, 0.03);
+                saddled = seat;
+                eye = Vector3(m.pos.x + 5.4, m.pos.y + 3, m.pos.z + 4.6);
+                target = Vector3(m.pos.x, m.pos.y + 1, m.pos.z);
+                return ((eye.x, eye.y, eye.z), (target.x, target.y, target.z));
+              },
+            ),
+          ],
       if (only == 'final') ...[
         for (final (s, worlds, step, swapped) in const [
           (StoryScene.nana, [WorldId.arrecife, WorldId.volcan, WorldId.selva, WorldId.luna], 'luna', false),
           (StoryScene.estrella, [WorldId.arrecife, WorldId.volcan, WorldId.selva, WorldId.luna], 'luna', false),
           (StoryScene.cambio, [WorldId.arrecife, WorldId.volcan, WorldId.selva, WorldId.luna], 'luna', false),
-          (StoryScene.tesoros, WorldId.values, 'camino', true),
+          (StoryScene.bruja, WorldId.values, 'camino', true),
           (StoryScene.espejo, WorldId.values, 'camino', false),
           (StoryScene.fin, WorldId.values, 'camino', false),
         ])
@@ -208,30 +285,6 @@ void main() => runViewer(() async {
                   acting = (s, i, t);
                 },
               ),
-        for (final (name, place, relic) in const [('alba', WorldId.luna, Relic.corro), ('vibora', WorldId.nido, Relic.nido)]) ...[
-          look('duelo-$name', (0, 0, 0), (0, 0, 1), () {
-            late(WorldId.values, 'libre');
-            final at = place == WorldId.luna ? adventure.ring : Spot(adventure.nest.x, adventure.nest.y, adventure.nest.z, math.pi);
-            player.teleport(at.x, at.y + 0.02, at.z + (place == WorldId.nido ? 4.6 : 0), at.yaw);
-          }),
-          look('duelo-$name-0', (0, 0, 0), (0, 0, 1), () {
-            adventure
-              ..talk(relic)
-              ..answer(0);
-          }),
-          for (var i = 1; i < 6; i++) Shot('duelo-$name-$i', (0, 0, 0), (0, 0, 1), null, 1, behind),
-        ],
-        look(
-          'sisi',
-          (adventure.nest.x + 5.6, adventure.nest.y + 2.4, adventure.nest.z + 5.4),
-          (adventure.nest.x + 1.4, adventure.nest.y + 0.5, adventure.nest.z + 1.2),
-          () {
-            adventure.travel(null);
-            late(WorldId.values, 'libre');
-            player.teleport(adventure.nest.x, adventure.nest.y + 0.02, adventure.nest.z + 7);
-          },
-          0.6,
-        ),
         look('hielo', (4, 4, -78), (0, -1, -62), () {
           player.teleport(0, -1, -64, math.pi);
           adventure.pick(KittenId.copo);
@@ -244,8 +297,8 @@ void main() => runViewer(() async {
           player.teleport(Adventure.den.x, 0.02, Adventure.den.z - 3);
           adventure.update(0.01, player);
           adventure
-            ..talk(Relic.tizon)
-            ..answer(0);
+            ..talk(adventure.beast(BossId.tizon))
+            ..answer(2);
         }),
         look('aros-cerca', (Ride.spots.first.x, 20, Ride.spots.first.z - 20), (Ride.spots.first.x, Ride.spots.first.y, Ride.spots.first.z)),
         look('lluvia', (3, 4.5, -17), (0, 3, 0), () {

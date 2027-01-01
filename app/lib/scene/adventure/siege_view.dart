@@ -42,7 +42,7 @@ class SiegeView {
     _gloom = Batch('sombra', models.prop('sombra'), materials.matte(glow: 0.35), shadows: false)..add(0, -50, 0);
     _duck.add(0, -50, 0);
     _feather.add(0, -50, 0);
-    _eyes.add(0, -50, 0, color: linear('#b45cff'));
+    _eyes.add(0, -50, 0, color: linear('#86ff2e'));
     // Los pequeños no pasan de la cúpula: son decorado, así que en una tele basta con uno.
     for (var i = 0; i < (_quality.tier == QualityTier.low ? 1 : 3); i++) {
       final f = Flyer();

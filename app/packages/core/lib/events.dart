@@ -1,5 +1,6 @@
 import 'adventure/adventure.dart';
 import 'adventure/challenge.dart';
+import 'adventure/foes.dart';
 import 'adventure/kittens.dart';
 import 'adventure/worlds.dart';
 import 'geom.dart';
@@ -147,6 +148,26 @@ class KittenJoined extends GameEvent {
   final KittenId id;
 }
 
+/// Un golpe que quita [amount] puntos de salud; [lucky] = de los que valen doble.
+class Blow extends GameEvent {
+  const Blow(this.at, this.amount, {this.lucky = false});
+  final Spot at;
+  final int amount;
+  final bool lucky;
+}
+
+/// Alguien a quien se venció ya es de los nuestros y se deja montar.
+class BeastJoined extends GameEvent {
+  const BeastJoined(this.id, this.name);
+  final BossId id;
+  final String name;
+}
+
+/// Quien juega se sube a alguien o se baja.
+class RideChanged extends GameEvent {
+  const RideChanged();
+}
+
 /// Un aviso corto en pantalla.
 class Notice extends GameEvent {
   const Notice(this.text);
@@ -199,6 +220,12 @@ enum Cue {
   bell,
   cry,
   hiss,
+  gulp,
+  howl,
+  cackle,
+  rumble,
+  slam,
+  thud,
 }
 
 typedef EventListener = void Function(GameEvent event);

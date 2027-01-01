@@ -99,9 +99,10 @@ def build_mesh(name, parts):
 
 
 # ---- Cara ----------------------------------------------------------------------------------------------------
-def face_patch():
+def face_patch(head=None, n=16, lift=.005):
     """Rejilla que sigue la cara; el juego dibuja encima ojos y boca."""
-    n, w, y0 = 16, .30, -.065
+    head = head or globals()['head']
+    w, y0 = .30, -.065
     X, Y = np.meshgrid(np.linspace(-w, w, n + 1), np.linspace(y0, y0 + 2 * w, n + 1))
     Z = np.full(X.shape, .5)
     for _ in range(80):
@@ -109,9 +110,9 @@ def face_patch():
     V = np.stack([X, Y, Z], -1).reshape(-1, 3)
     k = lambda j, i: j * (n + 1) + i
     faces = [(k(j, i), k(j, i + 1), k(j + 1, i + 1), k(j + 1, i)) for j in range(n) for i in range(n) if min(Z[j, i], Z[j, i + 1], Z[j + 1, i + 1], Z[j + 1, i]) > .04]
-    N = head_grad(V)
+    N = head_grad(V, head)
     uv = [((V[i][0] + w) / (2 * w), (V[i][1] - y0) / (2 * w)) for f in faces for i in f]
-    return V + N * .005, faces, N, 'Face', uv
+    return V + N * lift, faces, N, 'Face', uv
 
 
 # ---- SDF -----------------------------------------------------------------------------------------------------
@@ -231,6 +232,19 @@ def head(p):
     return ell((p[0] / (1 - .40 * t ** 2.7), HEAD_C[1] + y, (p[2] - .30 * HEAD_H[2] * t ** 2) / (1 - .26 * t ** 2)), HEAD_C, HEAD_H) * .85
 
 
+def head_man(p):
+    """Cabeza de hombre: el mismo cráneo, con mandíbula marcada, barbilla corta y redondeada, arco de las cejas y nariz."""
+    t = np.clip((HEAD_C[1] - p[1]) / (1.07 * HEAD_H[1]), 0, 1.1)
+    y = np.where(p[1] < HEAD_C[1], (p[1] - HEAD_C[1]) / 1.07, p[1] - HEAD_C[1])
+    skull = ell((p[0] / (1 - .27 * t ** 3.2), HEAD_C[1] + y, (p[2] - .27 * HEAD_H[2] * t ** 2) / (1 - .20 * t ** 2)), HEAD_C, HEAD_H) * .85
+    q = (np.sqrt(p[0] * p[0] + 1e-6), p[1], p[2])
+    jaw = many([cone(q, (.196, .150, -.015), (.152, .066, .066), .048, .042), cone(q, (.152, .066, .066), (.020, .030, .176), .042, .042)], .03)
+    d = smin(skull, jaw, .075)
+    d = smin(d, path(q, [(.030, .338, .272, .016), (.110, .345, .262, .024), (.205, .325, .205, .014)], .02), .035)
+    nose = path(p, [(0, .285, .268, .012), (0, .215, .302, .016), (0, .182, .306, .020)], .02)
+    return smin(d, nose, .030)
+
+
 def torso(p):
     """El torso visto desde la escala de los accesorios de la espalda."""
     return body([p[i] * BACK_S + BACK_AT[i] for i in range(3)]) / BACK_S
@@ -242,8 +256,8 @@ def grad(f, V, e=.003):
     return g
 
 
-def head_grad(V):
-    g = grad(head, V)
+def head_grad(V, f=None):
+    g = grad(f or head, V)
     return g / np.linalg.norm(g, axis=1, keepdims=True)
 
 
@@ -502,6 +516,38 @@ def build_skirts(root):
         node(name + '_sit', root, mesh=build_mesh(name + '_sit', sit))
 
 
+def build_beards(root):
+    """Barbas, sobre la cabeza de hombre. La boca (y = .115) queda siempre libre."""
+    q = lambda p: (np.abs(p[0]), p[1], p[2])
+    shell = lambda p, th: smax(head_man(p) - th, -(head_man(p) + .02), .006)
+    mouth = lambda p, rx=.074, ry=.040: (L(p[0] / rx, (p[1] - .108) / ry) - 1) * ry
+    # Borde de arriba de la barba: baja de la patilla a la mejilla y sube al bigote
+    turn = lambda p: np.degrees(np.arctan2(np.abs(p[0]), p[2] + .02))
+    edge = lambda p, up=0.: (p[1] - np.interp(turn(p), [0, 13, 24, 42, 64, 80, 95], [.150, .152, .086 + up, .062 + up, .088, .150, .215])) * .85
+    comb = lambda p, k: .0045 * np.sin(np.arctan2(p[0], p[2] - .02) * k + p[1] * 14)
+    front = lambda p: -.012 - p[2]
+
+    def mustache(p, long=.108, r=.0215):
+        lobes = path(q(p), [(.008, .158, .312, r), (.050, .152, .300, r), (long * .86, .136, .272, r * .72), (long, .150, .256, .004)], .012)
+        return smax(lobes, -(L(p[0], p[1] - .176) - .010), .008)
+
+    def short(p):
+        return smax(smax(smax(shell(p, .011) - comb(p, 60) * .5, edge(p), .008), -mouth(p), .010), front(p), .01)
+
+    def goatee(p):
+        chin = smax(smax(smax(shell(p, .016), .10 - p[2], .01), L(p[0] / .088, (p[1] - .040) / .105) * .088 - .088, .010), -mouth(p, .066, .036), .010)
+        tip = path(p, [(0, .035, .262, .040), (0, -.040, .268, .034), (0, -.105, .262, .006)], .03)
+        return smin(smin(chin, tip, .03), mustache(p, .080, .016), .008)
+
+    def full(p):
+        base = smax(smax(smax(shell(p, .026) - comb(p, 24), edge(p, .012), .012), -mouth(p, .070, .036), .010), front(p), .01)
+        locks = many([strand(q(p), [(x, .075, z), (x * 1.02, -.030, z + .022), (x * .80, y, z + .010)], .052, full=.3) for x, z, y in ((.165, .105, -.130), (.095, .195, -.190), (.022, .228, -.225))], .012)
+        d = smin(base, smax(locks, -mouth(p, .072, .050), .012), .02)
+        return smin(d, mustache(p, .112, .024), .006)
+    for name, f, tris, h in (('beard_mustache', mustache, 420, .0085), ('beard_goatee', goatee, 700, .010), ('beard_short', short, 1100, .010), ('beard_full', full, 1700, .0115)):
+        node(name, root, (0, NECK_Y, 0), build_mesh(name, [scaled(shiny(solid(f, 'Hair', tris, h, lambda p: head_man(p) + .004)), HEAD_S)]))
+
+
 def build_avatar():
     reset()
     root = node('Avatar')
@@ -513,6 +559,9 @@ def build_avatar():
     # La cabeza se modela en su propia escala, la misma de pelos, sombreros y gafas
     ears = lambda p: ell(sym(p), (.308, .245, -.03), (.030, .055, .042))
     n('Head', [scaled(solid(lambda p: smin(head(p), ears(p), .015), 'Skin', 1500, .018), HEAD_S), scaled(face_patch(), HEAD_S)], (0, NECK_Y, 0))
+    neck = lambda p: cone(p, (0, .12, -.010), (0, -.115, -.020), .078, .072)
+    n('HeadMan', [scaled(solid(lambda p: smin(smin(head_man(p), ears(p), .015), neck(p), .03), 'Skin', 1900, .017), HEAD_S), scaled(face_patch(head_man, 26, .0065), HEAD_S)], (0, NECK_Y, 0))
+    build_beards(root)
     for side, s in (('L', 1), ('R', -1)):
         n('Arm' + side, [with_uv(solid(lambda p: smax(arm(p, .009 + .007 * np.clip(-p[1] / .12, 0, 1)), -.122 - p[1], .010), 'Shirt', 420, .011), sleeve_uv),
                          solid(lambda p: smax(arm(p), p[1] + .095, .006), 'Skin', 260, .012)], (s * .1404, .369, -.004))
@@ -729,6 +778,40 @@ def bun_tie(p, m):
     return tie(q, tuple(np.array([x, y, z]) - d * r * .72), r * .72, tuple(d))
 
 
+HAIRLINE = ([0, 30, 52, 68, 78, 86, 96, 112, 140, 180], [.475, .465, .430, .360, .215, .205, .310, .205, .105, .070])
+
+
+def shaved(p, th, k):
+    """Pelo corto pegado a la cabeza, con su línea: frente, patilla, hueco de la oreja y nuca."""
+    a = np.arctan2(p[0], p[2])
+    line = np.interp(np.degrees(np.abs(a)), *HAIRLINE)
+    return smax(np.minimum(bowl(p), head(p)) - th - .0022 * np.cos(a * k), (line - p[1]) * .7, .012)
+
+
+def crop(p):
+    """Corte de barbería: lados rapados y arriba mechones cortos y revueltos, peinados hacia delante."""
+    ds = [shaved(p, .013, 60)]
+    for el, n, half, l in ((88, 4, 180, 30), (72, 10, 175, 30), (56, 13, 140, 24), (44, 9, 62, 12)):
+        for i in range(n):
+            az = -half + 2 * half * (i + .5) / n
+            j = (i * 7 + int(el)) % 5 - 2
+            ds.append(strand(p, [on(az * .92, el + 8, .97), on(az + 2 * j, el - l * .30, 1.075 + .012 * (i % 2)), on(az + 10 + 5 * j, el - l, 1.115 + .03 * (i % 3))], .056, full=.25))
+    return many(ds, .006)
+
+
+def quiff(p):
+    """Tupé: el pelo sube desde la frente y cae hacia atrás y a un lado; los lados, cortos."""
+    ds = [shaved(p, .022, 44)]
+    for i, (az, h) in enumerate(((-58, 1.06), (-42, 1.12), (-27, 1.15), (-12, 1.20), (3, 1.21), (18, 1.22), (33, 1.16), (47, 1.10), (60, 1.05))):
+        w = .018 * (i % 2)
+        ds.append(strand(p, [on(az, 38, .98), on(az + 2, 52, h + w), on(az + 12, 74, h - .03 + w), on(az + 22, 104, 1.07 + w), on(az + 26, 138, 1.055 + w * 1.5), on(az + 28, 158, 1.07)], .055, full=.62))
+    return many(ds, .006)
+
+
+HAIR['hair_crop'] = dict(top=lambda p, m: crop(p))
+HAIR['hair_quiff'] = dict(top=lambda p, m: quiff(p))
+
+
 def hat_limit(d, p, m):
     """Versiones del pelo para llevar algo encima: 'band' (diademas), 'cover' (gorros), 'helmet'."""
     if m == 'free':
@@ -750,7 +833,7 @@ def build_hair():
     for name, h in HAIR.items():
         top = node(name)
         for m in ('free', 'band', 'cover', 'helmet'):
-            parts = [shiny(solid(lambda p: hat_limit(h['top'](p, m), p, m), 'Hair', 3000 if name in ('hair_curly', 'hair_braids') else 2300, .017, whole))]
+            parts = [shiny(solid(lambda p: hat_limit(h['top'](p, m), p, m), 'Hair', 3000 if name in ('hair_curly', 'hair_braids', 'hair_crop', 'hair_quiff') else 2300, .017, whole))]
             if 'tie' in h and m != 'helmet':
                 parts.append(solid(lambda p: h['tie'](p, m), 'White', 260, .013, whole))
             node(f'{name}_{m}', top, mesh=build_mesh(f'{name}_{m}', [scaled(q, HEAD_S) for q in parts]))
@@ -920,7 +1003,8 @@ def hat_helmet():
     ant = lambda p: many([cone(p, (.485, .36, -.03), (.50, .74, -.05), .014, .011), cone(p, (.485, .36, -.03), (.487, .42, -.034), .03, .02)], .01)
     bulb = lambda p: ball(p, (.50, .76, -.05), .036)
     stripe = lambda p: smax(smax(bowl(p) - .163, .128 - bowl(p), .004), smax(np.abs(p[0]) - .055, .56 - p[1], .01), .008)
-    visor = lambda p: smax(np.abs(bowl(p) - .128) - .005, win(p, .004), .004)
+    # Gruesa para que la malla salga lisa: solo se conserva la cara de fuera
+    visor = lambda p: smax(np.abs(bowl(p) - .110) - .022, win(p, .004), .004)
     v = solid(visor, 'Glass', 1000, .010)
     keep = [i for i, f in enumerate(v[1]) if v[2][list(f)].mean(0) @ (bowl_grad(v[0][list(f)]).mean(0)) > .5]   # solo la cara exterior
     v = (v[0], [v[1][i] for i in keep], *v[2:])

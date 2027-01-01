@@ -35,7 +35,7 @@ extension AdventureSiege on Adventure {
     siege.step = SiegeStep.muralla;
     _view = null;
     _news
-      ..add(_says('lia', '¡Volviste! ¡Y brillas de los pies a la cabeza! Cuéntame: ¿es verdad lo que dice esa bruja? ¿Que los dragones siempre vuelven?'))
+      ..add(_says('lia', '¡Volviste! ¡Y brillas de los pies a la cabeza! Cuéntame: ¿es verdad lo que pone en ese libro? ¿Que los dragones siempre vuelven?'))
       ..add(
         _says(
           'lia',
@@ -105,7 +105,7 @@ extension AdventureSiege on Adventure {
   }
 
   void _bellPage() => _pages.add(
-    free
+    beast(BossId.tizon).friend
         ? _Page(
             'La campana',
             'Tizón levanta una oreja. ¡Es la señal para jugar a devolver bolas en la plaza!',
@@ -115,7 +115,7 @@ extension AdventureSiege on Adventure {
                 () {
                   siege.ring = 1;
                   events.emit(const Moment(Cue.bell));
-                  _startDuel(Foe.juego, replay: true);
+                  _startDuel(beast(BossId.tizon), replay: true);
                 },
               ),
               ('Todavía no', () {}),
@@ -123,7 +123,7 @@ extension AdventureSiege on Adventure {
           )
         : _Page(
             'La campana',
-            'Si suena, los siete cristales se encenderán... y los dragones vendrán a ver qué pasa. ¿Preparada la espada?',
+            'Si suena, los siete cristales se encenderán... y Tizón vendrá a ver qué pasa. Es enorme y no se rinde fácil. ¿Preparada la espada?',
             options: [('¡Tolón, tolón!', () => scene = StoryScene.regreso), ('Todavía no', () {})],
           ),
   );
@@ -136,17 +136,17 @@ extension AdventureSiege on Adventure {
         ..add(_stella('¡Hola! Soy Stella, princesa del Cielo de Luna. Ella es Alba, mi fénix. ¡Qué manera de devolver bolas de ceniza! Me tienes que enseñar.'))
         ..add(
           _stella(
-            '¿Sabes las treinta y dos estrellas que juntaste? Se cayeron de mi cielo una noche de tormenta. Vine a darte las gracias... y llegué justo a tiempo.',
+            '¿Sabes las treinta y dos estrellas que juntaste? Se cayeron de mi cielo una noche de tormenta. Mandé a Alba a buscarlas y no volvió. Hasta que tú la despertaste. ¡Gracias! Por las estrellas y por ella.',
           ),
         )
         ..add(
           _stella(
-            'Le vi los ojos a Tizón, de cerca. Por un momento le brillaron de color violeta. Los dragones no tienen los ojos así. Alguien lo tiene hechizado.',
+            'El humo que salió de Tizón era verde. El de Alba, también. Es la misma magia. Alguien anda por los mundos hechizando a todo el que encuentra.',
           ),
         )
         ..add(
           _stella(
-            'Si averiguáramos quién fue, Tizón volvería a ser él mismo. ¿Hacemos equipo?',
+            'Si averiguáramos quién es, nadie más tendría que pelear. ¿Hacemos equipo?',
             options: [('¡Equipo!', () => scene = StoryScene.rapto), ('Espera un momento', () {})],
           ),
         );
@@ -158,10 +158,10 @@ extension AdventureSiege on Adventure {
   /// Dónde se pone quien juega para una escena, o null si se queda donde está.
   Spot? heroSpot(StoryScene s) => switch (s) {
     StoryScene.encanto => charmSpot(anchorOf(s)),
-    StoryScene.regreso => const Spot(0, 0.02, -8, 0),
+    StoryScene.regreso => const Spot(0, 0.02, -11, 0),
     StoryScene.alba || StoryScene.rapto || StoryScene.fin => const Spot(2.4, 0.02, -7.8, 0.9),
     StoryScene.nana || StoryScene.estrella || StoryScene.cambio => _facing(spotBy(ring, 0, 0.02, -3), ring.yaw),
-    StoryScene.tesoros || StoryScene.espejo => _facing(spotBy(nest, 0, 0, 5.4), math.pi),
+    StoryScene.jefe || StoryScene.amigo || StoryScene.bruja || StoryScene.espejo => _facing(spotBy(anchorOf(s), 0, 0.02, -3.5), anchorOf(s).yaw),
     _ => null,
   };
 }

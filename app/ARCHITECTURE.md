@@ -37,6 +37,7 @@ widgets    une todo     dibuja       reglas (Dart puro)
 - Luz en dos tonos: opción `toon` de `toy.fmat` y `toy_shadow.fmat`.
 - Falda: una malla de pie, que se abre con el paso, y otra sentada. Debajo siempre hay un short.
 - Pelo: cada peinado tiene variantes según el sombrero (`_free`, `_band`, `_cover`, `_helmet`) y, si es largo, una melena que se mueve.
+- Rasgos (`AvatarLook.features`): `Head` o `HeadMan` en `avatar.glb`, con las barbas (`beard_*`) hechas sobre la segunda; el dibujo de la cara cambia con `_Face.man`. Pelos, sombreros y gafas valen para las dos.
 - Cara, estampados y brillo del pelo se pintan en una textura por personaje (`scene/avatar/avatar_painter.dart`).
 - Para verlos todos juntos: `dev/personajes.dart`.
 
@@ -49,7 +50,10 @@ widgets    une todo     dibuja       reglas (Dart puro)
 - La ceniza y la fiesta son dos números (`ash`, `festive`) que leen los materiales del pueblo y el cielo.
 - Escenas: `core/adventure/scenes.dart`, con las mismas tomas que la introducción. Para verlo todo de cerca: `dev/aventura.dart`.
 - La historia sigue en tres partes de `Adventure`: `adventure_siege.dart` (muralla, batalla y princesa), `adventure_saga.dart` (del rapto a los finales) y `adventure_stage.dart` (qué hace cada personaje en las escenas). Los pasos son enumerados (`SiegeStep`, `SagaStep`) y es lo que se guarda.
-- `battle.dart` sirve para todas las peleas: quién es y qué dice cada rival está en `Foe`. No se puede perder: si faltan corazones, se respira y se sigue más despacio.
+- `battle.dart` sirve para todas las peleas: quién es, cuánto aguanta, qué ataques tiene y qué dice cada jefe está en `Foe` (`foes.dart`). No se puede perder: si faltan corazones, se respira y se sigue más despacio. `Fighter` (`test/fighter.dart`) pelea como una persona con más o menos puntería: con él se mide si un jefe es fácil o difícil.
+- Cada mundo tiene su jefe (`WorldDef.boss`) y su claro para pelear (`ArenaDef`). `adventure_beasts.dart` lleva a los jefes fuera de la pelea: dónde esperan, el reto, la amistad y las monturas (`Beast`, en `rides.dart`; cómo se monta cada una, en `Foe.saddle`).
+- En pantalla, un jefe es una `CreatureView`: `FlyerView` (dragón y fénix), `ViperView` y `BeastView` (piezas articuladas: mono, loba, pez, bruja y escoba). Para verlos: `MUNDO=jefes` en `dev/aventura.dart`.
+- De cada objeto, lo que tiene luz propia va en un modelo aparte acabado en `_luz`, y lo que está en penumbra, en `_dentro`.
 - Los minijuegos heredan de `Minigame` (`games.dart`).
 - Monedas y tiendas: `core/market`. Las monedas solo se ganan jugando.
 - Nadar: los bloques con `liquid` no chocan ni paran los rayos si `RayHit.liquids` es false; `Player.water` dice hasta dónde llega el agua.
@@ -70,8 +74,9 @@ widgets    une todo     dibuja       reglas (Dart puro)
 |---|---|
 | Un bloque | una línea al final de `packages/core/lib/catalog/blocks.dart` y su dibujo en `tools/content/block-textures.ts` |
 | Un mueble | una línea en `packages/core/lib/catalog/furniture.dart` y su modelo en `tools/blender/build_furniture.py` |
-| Ropa, faldas, pelo, sombreros | `packages/core/lib/catalog/looks.dart` y `tools/blender/build_avatar.py` |
+| Ropa, faldas, pelo, barbas, sombreros | `packages/core/lib/catalog/looks.dart` y `tools/blender/build_avatar.py` |
 | Un mundo | una ficha en `core/adventure/worlds.dart`, su relieve en `relief.dart` y su estilo de escalones en `scene/adventure/course_view.dart` |
+| Un jefe | su ficha en `core/adventure/foes.dart`, su modelo en `tools/blender/build_beasts.py` y su caso en `scene/adventure/beasts_view.dart` |
 | Un gatito | `core/adventure/kittens.dart`, `tools/blender/build_cats.py` y `tools/content/cat_faces.py` |
 | Un vecino o misión | `packages/core/lib/catalog/npcs.dart`, `packages/core/lib/story/` |
 | Algo de la casa que se comparta | una clase de `Edit` en `core/net/edit.dart` y su caso en `Builder` |

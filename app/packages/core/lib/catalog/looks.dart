@@ -11,6 +11,8 @@ import 'packs.dart';
 const hairs = <String, String>{
   'none': 'Sin pelo',
   'hair_short': 'Corto',
+  'hair_crop': 'Muy corto',
+  'hair_quiff': 'Tupé',
   'hair_bob': 'Melena',
   'hair_long': 'Largo',
   'hair_waist': 'Hasta la cintura',
@@ -24,6 +26,9 @@ const hairs = <String, String>{
   'hair_curly': 'Rizado',
   'hair_spiky': 'De punta',
 };
+
+/// Los que salen por sorpresa y los primeros que se ofrecen a un chico; puede elegir cualquiera.
+const boyHairs = ['hair_crop', 'hair_quiff', 'hair_short', 'hair_spiky', 'hair_curly'];
 
 /// Sombreros.
 const hats = <String, String>{
@@ -82,16 +87,28 @@ const backs = <String, String>{
   'back_teddy': 'Osito',
 };
 
-/// Caras (se dibujan en scene/avatar_textures.dart).
+/// Rasgos de la cara: qué cabeza lleva y cómo se dibujan los ojos, las cejas y la nariz.
+const features = <String, String>{'soft': 'Chica', 'strong': 'Chico'};
+
+/// Barbas, del color del pelo; son nodos de avatar.glb y solo encajan en la cabeza de chico.
+const beards = <String, String>{
+  'none': 'Sin barba',
+  'beard_mustache': 'Bigote',
+  'beard_goatee': 'Perilla',
+  'beard_short': 'Barba corta',
+  'beard_full': 'Barba larga',
+};
+
+/// Caras (se dibujan en scene/avatar/avatar_painter.dart).
 const faces = <String, String>{
   'smile': 'Sonrisa',
   'happy': 'Feliz',
   'wink': 'Guiño',
-  'cool': 'Confiada',
+  'cool': 'Confianza',
   'surprised': 'Sorpresa',
-  'sleepy': 'Dormilona',
+  'sleepy': 'Sueño',
   'freckles': 'Pecas',
-  'cat': 'Gatuna',
+  'cat': 'Gato',
 };
 
 /// Pantalones y faldas; las faldas son nodos de avatar.glb.
@@ -140,7 +157,7 @@ const colors = [
 ];
 const hairColors = [0x1D1A22, 0x4A2C1D, 0x7A4A2A, 0xB5763A, 0xF0C75E, 0xD9532C, 0xE9E6F2, 0xFF6FB5, 0x8C5BFF, 0x3AA0FF, 0x2ED3C6, 0x8DDB4F];
 
-/// Traje completo: al ponérselo se conservan nombre y color de piel.
+/// Traje completo: al ponérselo se conservan el nombre, la piel y los rasgos.
 class Skin {
   const Skin(this.id, this.label, this.look);
   final String id, label;
@@ -164,7 +181,7 @@ const skins = <Skin>[
   ),
   Skin(
     'exploradora',
-    'Exploradora',
+    'Safari',
     AvatarLook(
       face: 'happy',
       hair: 'hair_ponytail',
@@ -333,7 +350,7 @@ const _palettes = [
   (0x8C5BFF, 0xFFD23F, 0x23263A, 0xD65BFF, 0x2ED3C6),
 ];
 
-/// Un aspecto al azar que conserva nombre y piel de [look], con los accesorios libres y los de los packs comprados ([owned]).
+/// Un aspecto al azar que conserva el nombre, la piel y los rasgos de [look], con los accesorios libres y los de los packs comprados ([owned]).
 AvatarLook surpriseLook(AvatarLook look, math.Random random, [Set<String> owned = const {}]) {
   T any<T>(Iterable<T> all) => all.elementAt(random.nextInt(all.length));
   // La mitad de las veces no lleva: con todo puesto a la vez se pierde la gracia.
@@ -341,7 +358,8 @@ AvatarLook surpriseLook(AvatarLook look, math.Random random, [Set<String> owned 
   final (shirt, second, pants, shoes, extra) = any(_palettes);
   return look.copyWith(
     face: any(faces.keys),
-    hair: any(hairs.keys.skip(1)),
+    beard: look.isMan && random.nextInt(3) == 0 ? any(beards.keys.skip(1)) : 'none',
+    hair: any(look.isMan ? boyHairs : hairs.keys.skip(1)),
     hairColor: any(hairColors),
     hat: maybe(hats),
     hatColor: extra,
@@ -352,7 +370,7 @@ AvatarLook surpriseLook(AvatarLook look, math.Random random, [Set<String> owned 
     pattern: any(patterns.keys),
     shirtColor: shirt,
     shirtColor2: second,
-    bottom: any(bottoms.keys),
+    bottom: any(look.isMan ? const ['pants', 'shorts'] : bottoms.keys),
     pantsColor: pants,
     shoesColor: shoes,
   );

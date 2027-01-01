@@ -1,6 +1,6 @@
 part of 'adventure.dart';
 
-/// Del rapto al final: el duelo con Alba, el cambio de papeles, la víbora, y lo que se puede hacer cuando todo está a salvo.
+/// Del rapto al final: la luna, el cambio de papeles, la cueva, y lo que se puede hacer cuando todo está a salvo.
 extension AdventureSaga on Adventure {
   bool get free => saga == SagaStep.libre;
 
@@ -10,20 +10,21 @@ extension AdventureSaga on Adventure {
   /// Quien espera en el pueblo o en los aros: Stella o, si se juega con ella, el personaje de quien juega.
   Person get partner => swapped ? twin : stella;
 
-  /// Corro de piedras de la luna y nido de Tizón.
+  /// Corro de piedras de la luna y centro de la cueva de la bruja.
   Spot get ring => atlas.land(WorldId.luna).mark!;
-  Spot get nest => atlas.land(WorldId.nido).mark!;
+  Spot get cave => atlas.land(WorldId.gruta).arena;
 
-  /// Lo alto del observatorio, y los aros sobre el nido.
+  /// Lo alto del observatorio, y los aros que cuelgan en la cueva.
   Spot get _tower {
     final l = atlas.land(WorldId.luna), y = l.ground.heightAt(l.def.x, l.def.z)!;
     return Spot(l.def.x + 2.72, y + 7.42, l.def.z, math.pi / 2);
   }
 
-  Spot get _bubble => Spot(nest.x, nest.y + 8.4, nest.z, 0);
+  Spot get _bubble => _turned(spotBy(cave, -4.5, 6, 5.5), cave.yaw + math.pi);
 
-  /// La mantita de Tizón, donde duerme Sisi desde que cabe.
-  Spot get _cushion => Spot(nest.x, nest.y + 0.7, nest.z + 3.4, 0.35);
+  /// Junto al caldero, donde vive Malva cuando vuelve a ser ella.
+  Spot get hearth => _turned(spotBy(cave, 1.4, 0, 5.4), cave.yaw + math.pi);
+  static Spot _turned(Spot s, double yaw) => Spot(s.x, s.y, s.z, yaw);
 
   /// Alba y, si no se juega con ella, Stella, junto al corro de la luna.
   void _byTheRing() {
@@ -50,124 +51,33 @@ extension AdventureSaga on Adventure {
         ..posture = Posture.none
         ..visible = identical(p, partner) && home || identical(p, k?.$1);
     }
-    if (home) partner.stand(_ground(met ? AdventureSiege.court : porch));
+    if (home) partner.stand(_onGround(met ? AdventureSiege.court : porch));
     if (k case (final who, final at)) who.stand(at);
-    final p = _ground(met ? AdventureSiege.perch : roost);
-    phoenix
-      ..sit(p.x, p.y, p.z, p.yaw)
-      ..visible = met || free || saga == SagaStep.camino;
+    malva
+      ..stand(hearth)
+      ..visible = beast(BossId.malva).friend;
     // Recién salvadas, siguen en la luna mientras quien juega siga allí.
     if (saga == SagaStep.camino && here?.def.id == WorldId.luna) _byTheRing();
     feather = 0;
-    viperSize = free ? Adventure.tiny : 1;
-    _coilUp();
+    viperSize = beast(BossId.sisi).friend ? Adventure.cosy : 1;
   }
 
-  Spot _ground(Spot s) => Spot(s.x, villageY(s.x, s.z), s.z, s.yaw);
-
-  /// La víbora según dónde está quien juega: enroscada en la montaña o, ya pequeña, en el nido.
-  void _coilUp() {
-    final n = nest;
-    viper
-      ..breathing = false
-      ..pitch = 0;
-    if (free) {
-      viper
-        ..visible = here?.def.id == WorldId.nido
-        ..yaw = _cushion.yaw
-        ..pos.set(_cushion.x, _cushion.y, _cushion.z);
-      return;
-    }
-    // Dormida al otro lado de la cima: solo se le ve el cuerpo.
-    viper
-      ..visible = saga == SagaStep.camino && here?.def.id == WorldId.nido
-      ..yaw = 0
-      ..pos.set(n.x - 3, n.y - 8, n.z - 15.5);
-  }
+  Spot _onGround(Spot s) => Spot(s.x, villageY(s.x, s.z), s.z, s.yaw);
 
   // ---------------------------------------------------------------- bucle
 
   void _updateSaga(double dt, Player p) {
     if (_after > 0 && (_after -= dt) <= 0) events.emit(const MoodChanged());
     if (_giddy > 0) _giddy -= dt;
-    final d = duel;
-    if (d != null) return _updateDuel(d, dt, p);
-    if (scene != null) return;
-    // Alba da vueltas al observatorio mientras dura el hechizo.
-    if (saga == SagaStep.luna) {
-      final l = here;
-      if (l != null && l.def.id == WorldId.luna) {
-        phoenix
-          ..circle(l.def.x, l.def.y + 13, l.def.z, 15, time * 1.4)
-          ..rainbow = false
-          ..breathing = true;
-      } else {
-        phoenix.visible = false;
-      }
-    }
-  }
-
-  void _updateDuel(Battle d, double dt, Player p) {
-    final where = d.foe == Foe.juego ? null : (d.foe == Foe.alba ? WorldId.luna : WorldId.nido);
-    if (here?.def.id != where) return _stopDuel();
-    d.update(dt, p);
-    if (d.foe == Foe.vibora) {
-      // Tizón anima desde arriba, y con cada acierto pinta el cielo.
-      if (d.stun > 0) _giddy = 1.6;
-      dragon
-        ..circle(nest.x, nest.y + 15, nest.z, 11, time * 1.6)
-        ..rainbow = true
-        ..breathing = _giddy > 0;
-    }
-    d.boss.rainbow = d.foe == Foe.juego || d.foe == Foe.alba && d.round == Round.furia && d.hits >= 3;
-    if (!d.ended(dt) || scene != null) return;
-    final again = _replay, foe = d.foe;
-    _stopDuel(quiet: !again);
-    if (!again) {
-      scene = foe == Foe.alba ? StoryScene.estrella : StoryScene.espejo;
-      return;
-    }
-    heroEmote = Emote.jump;
-    events.emit(const Moment(Cue.win));
-    market.earn(1);
-    _news.add(
-      _Page('¡Ganaste!', switch (foe) {
-        Foe.alba => 'Alba da una voltereta y te deja una pluma tibia en el pelo. ¡Quiere la revancha!',
-        Foe.vibora => 'Sisi se ríe tan fuerte que se le hace un nudo. «¡Otra! ¡Otra! ¡Otra!»',
-        _ => 'Tizón resopla humo de colores y se tumba panza arriba. ¡Se divirtió muchísimo!',
-      }),
-    );
-  }
-
-  /// [replay] = ya se ganó antes: es por jugar y no hay escena al final.
-  void _startDuel(Foe foe, {bool replay = false}) {
-    _replay = replay;
-    if (foe == Foe.vibora) viperSize = 1;
-    final at = foe == Foe.alba ? ring : (foe == Foe.vibora ? Spot(nest.x, nest.y, nest.z, math.pi) : _ground(Adventure.plaza));
-    duel = Battle(events, foe, foe == Foe.alba ? phoenix : (foe == Foe.vibora ? viper : dragon), at: at, groundY: _groundAt);
-    gearShown = true;
-    events
-      ..emit(const GearChanged())
-      ..emit(const MoodChanged());
-  }
-
-  double _groundAt(double x, double z) => here?.ground.heightAt(x, z) ?? (here == null ? villageY(x, z) : -99);
-
-  void _stopDuel({bool quiet = false}) {
-    duel = null;
-    dragon.rainbow = false;
-    if (!quiet) {
-      _settle();
-      events.emit(const MoodChanged());
-    }
+    if (duel case final d?) _updateDuel(d, dt, p);
   }
 
   // ---------------------------------------------------------------- lo que se decide
 
-  /// La víbora está a punto de mirar. De aquí salen los dos finales.
+  /// La bruja está a punto de lanzar su hechizo. De aquí salen los dos finales.
   void _choice() => _news.add(
     _stella(
-      '¡Nos va a mirar! Quien mire esos ojos hará lo que ella diga. ¡Rápido! ¿Qué hacemos?',
+      '¡Nos va a hechizar! ¡Igual que a Sisi, igual que a todos! ¡Rápido! ¿Qué hacemos?',
       options: [('¡Detrás del escudo, las dos cabezas!', _together), ('¡Me pongo delante de Stella!', () => scene = StoryScene.cambio)],
     ),
   );
@@ -177,14 +87,19 @@ extension AdventureSaga on Adventure {
       ..emit(const Moment(Cue.clang))
       ..emit(Sparkle(Spot(_feet.x, _feet.y + 1.2, _feet.z), 40, 5));
     _news
-      ..add(_Page('¡Clonc!', 'Dos cabezas caben justas detrás de un escudo. La mirada violeta rebotó, y la víbora se marchó enfadadísima por donde vino.'))
+      ..add(
+        _Page(
+          '¡Clonc!',
+          'Dos cabezas caben justas detrás de un escudo. El rayo verde rebotó y le chamuscó el sombrero a la bruja, que se marchó por donde vino, gritando.',
+        ),
+      )
       ..addAll(_plan2());
   }
 
   List<_Page> _plan2() => [
-    _stella('Esa víbora vive en lo alto del Nido de Tizón. Por eso el pobre dragón hace cosas malas sin querer: ¡lo tiene hechizado, igual que a Alba!'),
+    _stella('¡Era ella! La que hechizó a Tizón, a Alba y a todos los demás. Vive en una cueva con cara de cueva, detrás del último portal.'),
     _stella(
-      'Con el escudo no basta. Necesitamos algo que le devuelva la mirada: el Espejo de Hielo de Cumbre Cristal. ¡El portal blanco del pueblo ya despierta!',
+      'Con el escudo no basta. Necesitamos algo que le devuelva sus propios hechizos: el Espejo de Hielo de Cumbre Cristal. ¡El portal blanco del pueblo ya despierta!',
     ),
   ];
 
@@ -196,16 +111,17 @@ extension AdventureSaga on Adventure {
     events.emit(const RolesChanged());
   }
 
-  /// Vuelve a la luna, justo antes de que mire la víbora: para ver el otro final.
+  /// Vuelve a la luna, justo antes del hechizo de la bruja: para ver el otro final.
   void _retell() {
     saga = SagaStep.luna;
     _swapRoles(false);
+    beast(BossId.sisi).friend = beast(BossId.malva).friend = false;
     _view = null;
     _settle();
     _news.add(
       _Page(
         'Érase otra vez...',
-        'Cierras los ojos y la historia da marcha atrás, hasta la noche de la luna. Alba vuelve a dar vueltas. Esta vez puedes elegir otra cosa.',
+        'Cierras los ojos y la historia da marcha atrás, hasta la noche de la luna. Sisi vuelve a dormir enroscada en la luna. Esta vez puedes elegir otra cosa.',
       ),
     );
   }
@@ -213,47 +129,12 @@ extension AdventureSaga on Adventure {
   // ---------------------------------------------------------------- charlas
 
   void _corro() => _pages.add(
-    free
-        ? _Page(
-            'El corro de la luna',
-            'Alba ladea la cabeza y esponja las plumas. ¡Quiere jugar a que se las devuelvas!',
-            options: [('¡A jugar!', () => _startDuel(Foe.alba, replay: true)), ('Ahora no', () {})],
-          )
-        : _Page(
-            'El corro de la luna',
-            'Las piedras zumban bajito, como esperando una canción. ¿Cantas la nana de Alba?',
-            options: [('Cantar la nana', () => scene = StoryScene.nana), ('Todavía no', () {})],
-          ),
+    _Page(
+      'El corro de la luna',
+      'Las piedras zumban bajito, como esperando una canción. Debajo, algo enorme respira en sueños. ¿Cantas la nana?',
+      options: [('Cantar la nana', () => scene = StoryScene.nana), ('Todavía no', () {})],
+    ),
   );
-
-  void _nest() => _pages.add(
-    free
-        ? _Page(
-            'Sisi',
-            '«¿Jugamos a que soy enooorme otra vez? ¡De mentira, de mentira!»',
-            subtitle: 'La víbora más pequeña del mundo',
-            options: [('¡A jugar!', () => _startDuel(Foe.vibora, replay: true)), ('Ahora no', () {})],
-          )
-        : _Page(
-            'El nido',
-            'Tizón duerme y habla en sueños. Dice «osito». ¿Le devuelves sus tesoros?',
-            options: [('Dejarlos a su lado', () => scene = StoryScene.tesoros), ('Todavía no', () {})],
-          ),
-  );
-
-  void _tizon() {
-    final best = records['vuelo'];
-    _pages.add(
-      _Page(
-        'Tizón',
-        best == null
-            ? 'Tizón agacha el cuello hasta el suelo. ¡Quiere que te subas! Doce aros brillan en el cielo.'
-            : 'Tizón agacha el cuello hasta el suelo. Tu mejor vuelo: $best ${best == 1 ? 'aro' : 'aros'}. ¿Otra vuelta?',
-        subtitle: 'El dragón que pinta el cielo',
-        options: [('¡A volar!', () => _startGame(Ride(events, dragon))), ('Rascarle la barbilla', () => _giddy = 2.2)],
-      ),
-    );
-  }
 
   /// Stella o, si se juega con ella, el personaje de quien juega.
   void _chat() {
@@ -261,7 +142,11 @@ extension AdventureSaga on Adventure {
     who.emote = Emote.wave;
     _Page says(String text, [List<(String, void Function())> options = const []]) => _Page(who.name, text, subtitle: who.role, options: options);
     if (!free) {
-      _pages.add(says('¡Primero el espejo, luego la víbora! Alba y yo vigilamos el pueblo. Si ves a Tizón, dile que no estamos enfadados.'));
+      _pages.add(
+        says(
+          '¡Primero el espejo, luego la bruja! Alba, Tizón y yo vigilamos el pueblo. Llévate a quien quieras: montar en Alba es como montar en el amanecer.',
+        ),
+      );
       return;
     }
     _pages.add(
@@ -310,15 +195,6 @@ extension AdventureSaga on Adventure {
     if (g != null && g.over) _endGame(g, p);
   }
 
-  /// Mandos del vuelo; lo llama la partida en lugar de mover al personaje.
-  void fly(double dt, Ride r, Player p, double right, double up) {
-    r.update(dt, right, up);
-    r.seat(p.pos);
-    p
-      ..vel.set(0, 0, 0)
-      ..yaw = r.dragon.yaw;
-  }
-
   void _endGame(Minigame g, Player p) {
     game = null;
     final best = records[g.id], better = g.score > (best ?? 0);
@@ -350,7 +226,7 @@ extension AdventureSaga on Adventure {
     for (var i = 0; i < floes.length; i++) {
       if (floes[i].life > 0) floes[i].life -= dt;
     }
-    if (!_with(KittenId.copo)) return;
+    if (!_with(KittenId.copo) && riding?.foe.id != BossId.ventisca) return;
     final x = p.pos.x + p.vel.x * 0.12, z = p.pos.z + p.vel.z * 0.12;
     if (p.pos.y > water + 2.4 || p.pos.y < water - 0.6 || x.abs() > 330 || z.abs() > 330) return;
     if (here?.ground.heightAt(x, z) != null || villageY(x, z) > water + 0.1) return;
@@ -397,5 +273,25 @@ extension AdventureSaga on Adventure {
     // Las partidas de la 0.6 se quedaron justo aquí.
     if (siege.step == SiegeStep.rescate && saga == SagaStep.espera) saga = SagaStep.luna;
     if (siege.step != SiegeStep.rescate) saga = SagaStep.espera;
+  }
+
+  /// A quién se ha vencido. Antes de la 0.10 no se guardaba: sale de por dónde iba la historia, y lo que falta queda por jugar.
+  void _loadBeasts(Object? data) {
+    if (data is List) {
+      for (final b in beasts) {
+        b.friend = data.contains(b.foe.id.name);
+      }
+      return;
+    }
+    if (siege.step.index >= SiegeStep.princesa.index) beast(BossId.tizon).friend = beast(BossId.alba).friend = true;
+    if (saga.index >= SagaStep.camino.index) beast(BossId.sisi).friend = true;
+    if (saga == SagaStep.libre) saga = SagaStep.camino;
+    if (!atlas.lands.any((l) => l.saved)) return;
+    _news.add(
+      _Page(
+        '¡La historia ha crecido!',
+        'Ahora en cada mundo manda alguien, y todos tienen barra de salud. Hay $wild por vencer, y a quien venzas podrás montarlo. ¡Ve a buscarlos: esperan en sus arenas!',
+      ),
+    );
   }
 }

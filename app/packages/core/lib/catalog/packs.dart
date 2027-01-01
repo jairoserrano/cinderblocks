@@ -303,7 +303,7 @@ const packs = <Pack>[
     'tizon',
     'Dragoncito',
     'como Tizón',
-    WorldId.nido,
+    WorldId.gruta,
     8,
     AvatarLook(
       hat: 'hat_dragon',
@@ -324,7 +324,7 @@ const packs = <Pack>[
     'siesta',
     'Hora de la siesta',
     'con su osito',
-    WorldId.nido,
+    WorldId.gruta,
     7,
     AvatarLook(
       hat: 'hat_beanie',

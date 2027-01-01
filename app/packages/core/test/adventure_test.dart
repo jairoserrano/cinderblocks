@@ -396,9 +396,10 @@ void main() {
       for (final r in a.atlas.land(id).runs) {
         r.wins[0] = 1;
       }
+      a.beast(worldOf(id).boss).friend = true;
     }
 
-    test('la armadura maldita, la bruja y el encantamiento', () {
+    test('la armadura maldita, el recetario y el encantamiento', () {
       stars = true;
       final a = make()
             ..load({
@@ -417,6 +418,10 @@ void main() {
             }),
           p = Player();
       stand(p, const Spot(0, 0, 0));
+      spend(a, p, 4);
+      // El siguiente mundo espera a que alguien le gane al jefe de este.
+      expect((a.atlas.gate(WorldId.volcan).open, a.quest!.id), (false, 'jefe-arrecife'));
+      a.beast(BossId.tragamar).friend = true;
       spend(a, p, 4);
       expect((a.sword, a.shield, a.companion?.kitten.id), (true, false, KittenId.momo));
       expect((a.atlas.gate(WorldId.volcan).open, a.atlas.gate(WorldId.selva).open), (true, false));
@@ -446,7 +451,7 @@ void main() {
       expect((a.atlas.gate(WorldId.selva).open, a.quest!.id, a.here), (true, 'malva', null));
       expect(a.waypoint(p.pos), a.atlas.gate(WorldId.selva).def.at);
 
-      // Malva pide los ingredientes y, con los tres, empieza la escena.
+      // El recetario pide los ingredientes y, con los tres, empieza la escena.
       final selva = a.atlas.land(WorldId.selva);
       stand(p, selva.entrance);
       spend(a, p, 0.2);
@@ -454,8 +459,8 @@ void main() {
       expect(a.quest!.id, 'malva');
       stand(p, Land.front(selva.mark!, 2));
       spend(a, p, 0.1);
-      expect(a.nearest(p.pos), a.malva);
-      talkAll(a, a.malva);
+      expect(a.nearest(p.pos), Relic.caldero);
+      talkAll(a, Relic.caldero);
       expect(a.quest!.id, 'selva');
       final b = make()..load(a.serialize());
       expect(b.serialize(), a.serialize());
@@ -463,7 +468,7 @@ void main() {
       win(a, WorldId.selva);
       a.pick(null);
       expect(a.quest!.id, 'encanto');
-      talkAll(a, a.malva);
+      talkAll(a, Relic.caldero);
       expect(a.scene, StoryScene.encanto);
       a.scene = null;
       final shots = shotsOf(StoryScene.encanto, a.anchorOf(StoryScene.encanto));

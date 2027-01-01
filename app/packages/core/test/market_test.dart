@@ -148,4 +148,36 @@ void main() {
     }
     expect(seen, greaterThan(0));
   });
+
+  test('los rasgos se conservan con cualquier ropa, al azar y al guardar', () {
+    const boy = AvatarLook(name: 'Leo', features: 'strong', beard: 'beard_goatee', hair: 'hair_crop', bottom: 'shorts');
+    for (final l in [for (final s in skins) boy.wearing(s.look), for (final p in packs) boy.dressed(p.look)]) {
+      expect((l.name, l.features, l.beard, l.hair, l.bottom.startsWith('skirt')), ('Leo', 'strong', 'beard_goatee', 'hair_crop', false));
+    }
+    const girl = AvatarLook(name: 'Ana');
+    expect([for (final s in skins) girl.wearing(s.look).bottom], [for (final s in skins) s.look.bottom]);
+    final random = math.Random(5), beards = <String>{};
+    for (var i = 0; i < 200; i++) {
+      final l = surpriseLook(boy, random), g = surpriseLook(girl, random);
+      beards.add(l.beard);
+      expect(l.isMan && boyHairs.contains(l.hair) && !l.bottom.startsWith('skirt'), isTrue);
+      expect((g.isMan, g.beard), (false, 'none'));
+    }
+    expect(beards.length, greaterThan(2));
+    expect(validLook(boy.toJson(), random), boy);
+    // Una partida de antes no trae rasgos, y unos dañados no rompen nada.
+    final old = boy.toJson()..removeWhere((k, _) => k == 'features' || k == 'beard');
+    expect((validLook(old, random).features, validLook(old, random).beard), ('soft', 'none'));
+    expect(validLook({...boy.toJson(), 'features': 'x', 'beard': 7}, random).isMan, isFalse);
+  });
+
+  test('los hombres del pueblo tienen rasgos de hombre', () {
+    expect(
+      [
+        for (final n in npcs)
+          if (n.look.isMan) n.id,
+      ],
+      ['tomas', 'musgo', 'nube', 'pixel'],
+    );
+  });
 }

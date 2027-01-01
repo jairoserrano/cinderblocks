@@ -12,6 +12,7 @@ export 'adventure/ground.dart';
 export 'adventure/kittens.dart';
 export 'adventure/land.dart';
 export 'adventure/relief.dart' show Stuff;
+export 'adventure/rides.dart';
 export 'adventure/saga.dart';
 export 'adventure/scenes.dart';
 export 'adventure/siege.dart';

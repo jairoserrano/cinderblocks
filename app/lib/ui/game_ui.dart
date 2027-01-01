@@ -18,7 +18,7 @@ import 'talk.dart';
 import 'together_panel.dart';
 import 'widgets.dart';
 
-enum _Open { none, pause, quests, palette, rename, kittens, travel, together }
+enum _Open { none, pause, quests, palette, rename, kittens, travel, mounts, together }
 
 /// Destello blanco al cruzar un portal.
 class _Flash extends StatelessWidget {
@@ -206,6 +206,7 @@ class _GameUiState extends State<GameUi> {
       onRename: () => _show(_Open.rename),
       onKittens: () => _show(_Open.kittens),
       onTravel: () => _show(_Open.travel),
+      onMounts: () => _show(_Open.mounts),
       onTogether: () => _show(_Open.together),
     ),
     _Open.quests => QuestsPanel(onClose: _close),
@@ -213,6 +214,7 @@ class _GameUiState extends State<GameUi> {
     _Open.rename => RenameView(onClose: _close),
     _Open.kittens => KittensPanel(onClose: _close),
     _Open.travel => TravelPanel(onClose: _close),
+    _Open.mounts => MountsPanel(onClose: _close),
     _Open.together => TogetherPanel(onClose: _close),
   };
 }

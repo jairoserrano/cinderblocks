@@ -113,7 +113,8 @@ class Ride extends Minigame {
       ..breathing = false;
   }
   final Flyer dragon;
-  static const radius = 2.7, speed = 12.5, _low = 9.0, _high = 42.0, _far = 105.0;
+  static const radius = 2.7;
+  late final _flight = Flight(dragon, 12.5, low: 9, high: 42, far: 105);
 
   /// Una vuelta al pueblo que sube y baja como una ola.
   final hoops = [
@@ -129,7 +130,7 @@ class Ride extends Minigame {
   /// Los sitios de los aros, para probarlos.
   static Iterable<Spot> get spots => [for (var i = 0; i < 12; i++) _path(i / 12)];
 
-  double _turn = 0, _climb = 0, _shine = 0;
+  double _shine = 0;
   bool landed = false;
   @override
   String get id => 'vuelo';
@@ -164,17 +165,8 @@ class Ride extends Minigame {
   void update(double dt, double right, double up) {
     seconds -= dt;
     if (_shine > 0) _shine -= dt;
-    final p = dragon.pos, out = math.sqrt(p.x * p.x + p.z * p.z);
-    var steer = -right;
-    // Al alejarse demasiado, Tizón da la vuelta solo.
-    if (out > _far) steer = angleDelta(dragon.yaw, math.atan2(-p.x, -p.z)).clamp(-1.0, 1.0);
-    _turn = damp(_turn, steer * 1.25, 4, dt);
-    _climb = damp(_climb, up * 7.5, 3, dt);
-    dragon.yaw += _turn * dt;
-    final y = (p.y + _climb * dt).clamp(_low, _high);
-    if (y == _low || y == _high) _climb = 0;
-    p.set(p.x + math.sin(dragon.yaw) * speed * dt, y, p.z + math.cos(dragon.yaw) * speed * dt);
-    dragon.pitch = damp(dragon.pitch, -_climb * 0.055, 6, dt);
+    final p = dragon.pos;
+    _flight.update(dt, right, up);
     for (var i = 0; i < hoops.length; i++) {
       final h = hoops[i];
       if (h.taken || _distance(h.at, p) > radius + 0.9) continue;
@@ -188,12 +180,6 @@ class Ride extends Minigame {
   }
 
   static double _distance(Spot a, Pos p) => math.sqrt((a.x - p.x) * (a.x - p.x) + (a.y - p.y) * (a.y - p.y) + (a.z - p.z) * (a.z - p.z));
-
-  /// Dónde va sentado quien monta.
-  void seat(Pos out) {
-    final s = math.sin(dragon.yaw), c = math.cos(dragon.yaw);
-    out.set(dragon.pos.x - s * 0.5, dragon.pos.y + 0.63, dragon.pos.z - c * 0.5);
-  }
 }
 
 /// Una placa de hielo sobre el mar, a los pies de quien lleva a Copo.

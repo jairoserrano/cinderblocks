@@ -161,7 +161,7 @@ class Game implements GameActions, TogetherGame {
       build = BuildMode(builder, preview, voxels, furniture, player, follow, controls, hud, camera);
       _worlds = await AdventureView.load(adventure, _island, materials, quality, _facing, events, avatars)
         ..hero = _hero;
-      final mates = PeersView(together.peers, avatars, materials, quality, _facing, _shadows, 1 + story.neighbors.length, _worlds.gearFor);
+      final mates = PeersView(together.peers, avatars, materials, quality, _facing, _shadows, 1 + story.neighbors.length, _worlds.gearFor, _worlds.mountFor);
       _visuals.addAll([_hero, blockView, furnitureView, people, _worlds, mates]);
       scene.addAll([_hero.node, blockView.node, furnitureView.node, people.node, _worlds.node, mates.node, preview.node, if (_shadows != null) _shadows.node]);
       hud.progress.value = 0.85;
@@ -291,20 +291,16 @@ class Game implements GameActions, TogetherGame {
     if (controls.zoom != 1) follow.zoom(controls.zoom);
     // Con el mando de la tele hay un solo botón: junto a alguien o a un mueble, usa; si no, salta.
     // En la batalla la bola manda, aunque se esté corriendo.
-    final fight = adventure.battle, ball = fight?.near != null;
-    final ride = switch (adventure.game) {
-      final Ride r => r,
-      _ => null,
-    };
-    final use = ride == null && controls.jump && controls.oneButton && !cursor && (ball || !_steering.moving && hud.prompt.value != null);
+    final fight = adventure.battle, ball = fight?.target != null, aloft = adventure.flying;
+    final use = !aloft && controls.jump && controls.oneButton && !cursor && (ball || !_steering.moving && hud.prompt.value != null);
     if (use) {
       interact();
       // Abrir la tienda deja de ser jugar: lo que queda de frame ya no toca.
       if (hud.mode.value != GameMode.play) return;
     }
     if (cursor && controls.jump) build.act();
-    if (ride != null && controls.jump && controls.oneButton && controls.right == 0 && controls.forward == 0) interact();
-    final free = !talking && !cursor && !use && ride == null;
+    if (aloft && controls.jump && controls.oneButton && controls.right == 0 && controls.forward == 0) interact();
+    final free = !talking && !cursor && !use && !aloft;
     _steering.update(
       dt,
       free ? controls.right : 0,
@@ -326,8 +322,8 @@ class Game implements GameActions, TogetherGame {
     if (_seated case (:final uid, back: _)) {
       final seat = furniture.seat(uid, player.pos);
       seat == null ? _standUp() : player.teleport(seat.spot.x, seat.spot.y, seat.spot.z, seat.spot.yaw);
-    } else if (ride != null) {
-      adventure.fly(dt, ride, player, controls.right, controls.forward);
+    } else if (adventure.flying) {
+      _fly(dt, talking);
     } else {
       player.update(dt, _steering.command, _space, _onStep);
     }
@@ -335,13 +331,14 @@ class Game implements GameActions, TogetherGame {
     if (adventure.takeCrossing() case final c?) travel(c.to);
     // El mando de la tele no tiene palanca de cámara: la vista sigue a quien camina.
     final escort = fight?.round == Round.escolta;
+    follow.least = fight == null || escort || fight.round == Round.fin || build.active ? 0 : (adventure.here == null ? 7.2 : 8.4);
     _still = controls.lookX != 0 || controls.lookY != 0 ? 0 : _still + dt;
-    if (ride != null) {
-      if (_still > 0.6) follow.ease(ride.dragon.yaw, 0.26, 2.6, dt);
+    if (adventure.ridden case final m? when adventure.flying) {
+      if (_still > 0.6) follow.ease(m.yaw, 0.26, 2.6, dt);
     } else if (fight != null && !escort && fight.round != Round.fin && _still > 1.2 && !build.active) {
       // La vista busca al contrincante mientras nadie mueva la cámara.
       final d = fight.boss.pos;
-      follow.ease(angleOf(d.x - player.pos.x, d.z - player.pos.z), 0.02, 1.8, dt);
+      follow.ease(angleOf(d.x - player.pos.x, d.z - player.pos.z), -0.05, 1.8, dt);
     } else if (controls.oneButton && _steering.moving) {
       follow.trail(player.yaw, 1.5, dt);
     }
@@ -356,13 +353,36 @@ class Game implements GameActions, TogetherGame {
     final tag = _nameTag;
     if (tag != null) {
       // En los duelos y volando taparía lo que hay que mirar.
-      tag.node.visible = shown && !build.active && fight == null && ride == null;
+      tag.node.visible = shown && !build.active && fight == null && adventure.ridden == null;
       tag.place(_drawn.x, _drawn.y + 2.62, _drawn.z, _facing);
     }
     if ((_glance -= dt) <= 0) {
       _glance = 0.1;
       _look();
     }
+  }
+
+  /// Vuela la montura. Mira qué hay debajo y delante para no atravesar nada.
+  void _fly(double dt, bool talking) {
+    final m = adventure.ridden!, floor = _groundBelow(m.pos.x, m.pos.y + 1, m.pos.z);
+    final ahead = _groundBelow(m.pos.x + math.sin(m.yaw) * 7, m.pos.y + 14, m.pos.z + math.cos(m.yaw) * 7);
+    adventure.fly(dt, player, talking ? 0 : controls.right, talking ? 0 : controls.forward, floor: floor, ahead: ahead);
+  }
+
+  /// Altura de lo primero que hay bajo un punto; si no hay nada, la del mar. [_solid] dice si se puede pisar.
+  double _groundBelow(double x, double y, double z) {
+    _ray.set(x, y, z, 0, -1, 0);
+    _hit.reset(140);
+    _space.raycast(_ray, _hit);
+    _solid = _hit.found && y - _hit.distance > adventure.water + 0.2;
+    return _hit.found ? math.max(y - _hit.distance, adventure.water) : (y - 140 > adventure.water ? y - 140 : adventure.water);
+  }
+
+  bool _solid = false;
+
+  void _dismount() {
+    _groundBelow(player.pos.x, player.pos.y + 0.5, player.pos.z);
+    adventure.dismount(player, solid: _solid);
   }
 
   /// En primera persona el ojo y el foco casi coinciden: el punto de mira se aleja para que la dirección sea exacta.
@@ -383,6 +403,7 @@ class Game implements GameActions, TogetherGame {
   void _placeHero(double dt) {
     final p = player.pos, v = player.vel, t = player.pending, seated = _seated != null || _riding;
     _drawn.set(p.x + v.x * t, player.grounded ? p.y : p.y + v.y * t, p.z + v.z * t);
+    adventure.carry(_drawn, player, dt);
     _hero.place(_drawn.x, _drawn.y, _drawn.z, player.yaw);
     _hero.animator.setMotion(seated ? 0 : player.speed, grounded: seated || player.grounded, vy: seated ? 0 : v.y, swimming: !seated && player.swimming);
     final shadows = _shadows;
@@ -423,7 +444,7 @@ class Game implements GameActions, TogetherGame {
   Object? _findReachable() {
     final usable = furniture.nearestUsable(player.pos, player.yaw);
     if (build.active) return usable;
-    if (adventure.battle case final b?) return b.near;
+    if (adventure.battle case final b?) return b.target;
     if (adventure.game case final g?) return g is Ride ? g : null;
     final a = adventure.nearest(player.pos);
     // Un gatito en casa no tapa la puerta ni la cama.
@@ -475,6 +496,17 @@ class Game implements GameActions, TogetherGame {
       (id: null, name: 'El pueblo', wins: 0, here: adventure.here == null),
       for (final l in adventure.atlas.lands)
         if (l.visited) (id: l.def.id, name: l.def.name, wins: l.wins, here: adventure.here == l),
+    ];
+    hud.mounts.value = [
+      for (final b in adventure.beasts)
+        (
+          id: b.foe.id,
+          name: b.foe.id == BossId.malva ? 'La escoba de Malva' : b.foe.name,
+          power: b.foe.saddle.power,
+          friend: b.friend,
+          home: adventure.landOf(b.foe.id)?.def.name ?? 'El pueblo',
+          riding: identical(b, adventure.riding),
+        ),
     ];
   }
 
@@ -553,7 +585,15 @@ class Game implements GameActions, TogetherGame {
         _refreshGear();
       case MoodChanged():
         _setMood();
-        _mount(adventure.game is Ride);
+        _mount();
+      case RideChanged():
+        _mount();
+        _refreshAdventure();
+      case BeastJoined(:final name):
+        hud.toasts.add('¡$name está de tu parte!');
+        _refreshAdventure();
+      case Blow():
+        _showBlow(e);
       case RolesChanged():
         _dressHero(_me);
         hud.toasts.add('Juegas con ${_me.name}');
@@ -582,20 +622,37 @@ class Game implements GameActions, TogetherGame {
       case StoryFinale() || FurnitureUsed() || Moment() || Footstep() || Sparkle():
         break;
     }
-    if (e is! Moment && e is! Footstep && e is! Sparkle) _saves.touch();
+    if (e is! Moment && e is! Footstep && e is! Sparkle && e is! Blow) _saves.touch();
   }
 
-  /// A lomos de Tizón: sentada, con la cámara más lejos.
+  /// A lomos de alguien: con la cámara más lejos.
   bool _riding = false;
-  void _mount(bool on) {
+  void _mount() {
+    final s = adventure.saddle, on = s != null;
     if (_riding == on) return;
     _riding = on;
     if (on) setBuilding(false);
     _hero.animator.setPosture(on ? Posture.sit : Posture.none);
     follow
-      ..hold = on ? 11 : null
-      ..reset(player.pos, on ? adventure.dragon.yaw : player.yaw);
+      ..hold = s?.view
+      ..reset(player.pos, on ? adventure.ridden!.yaw : player.yaw);
     _steering.stop();
+  }
+
+  int _blows = 0;
+
+  /// Un número que salta de donde se dio el golpe.
+  void _showBlow(Blow e) {
+    final f = _facing, dx = e.at.x - f.eye.x, dy = e.at.y - f.eye.y, dz = e.at.z - f.eye.z;
+    final along = dx * f.forward.x + dy * f.forward.y + dz * f.forward.z, half = math.tan(camera.fovRadiansY / 2) * math.max(1, along);
+    final u = (dx * f.right.x + dy * f.right.y + dz * f.right.z) / (half * _screen.width / _screen.height),
+        v = (dx * f.up.x + dy * f.up.y + dz * f.up.z) / half;
+    // Si queda fuera de la vista, en el borde de arriba: siempre se ve cuánto se quitó.
+    final seen = along > 0.5;
+    hud.blows.value = [
+      ...hud.blows.value.skip(math.max(0, hud.blows.value.length - 4)),
+      (id: _blows++, amount: e.amount, lucky: e.lucky, x: seen ? u.clamp(-0.85, 0.85) : 0.0, y: seen ? (-v).clamp(-0.6, 0.6) : -0.4),
+    ];
   }
 
   void _onKey(PlayKey k) {
@@ -860,6 +917,8 @@ class Game implements GameActions, TogetherGame {
     switch (_reachable) {
       case final Ride r:
         r.landed = true;
+      case final Beast b when identical(b, adventure.riding):
+        _dismount();
       case final Npc n when adventure.mustCall(n):
         _showTalk(adventure.talk(n), adventure);
         _refreshAdventure();
@@ -867,7 +926,7 @@ class Game implements GameActions, TogetherGame {
         _showTalk(story.talk(id), story);
       case final Stall s:
         _openShop(s);
-      case Ember():
+      case Ember() || Battle():
         swing();
       case Placed(:final uid, :final def):
         final p = player.pos, seat = furniture.seat(uid, p);
@@ -902,13 +961,14 @@ class Game implements GameActions, TogetherGame {
   /// Un tajo al aire, si lleva la espada a la vista.
   @override
   void swing() {
-    if (hud.mode.value != GameMode.play || _paused || build.active || adventure.game != null) return;
+    if (hud.mode.value != GameMode.play || _paused || build.active || adventure.game != null || adventure.riding != null) return;
     if (!adventure.sword || !adventure.gearShown || !_hero.animator.slash()) return;
     together.act(Act.slash);
-    // Quien devuelve una bola se gira hacia ella.
-    if (adventure.battle?.near case final e?) {
-      player.yaw = angleOf(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
-      adventure.battle!.strike();
+    // Se gira hacia la bola o hacia el jefe, si lo tiene a mano.
+    if (adventure.battle case final b?) {
+      final to = b.near?.pos ?? (b.close ? b.boss.pos : null);
+      if (to != null) player.yaw = angleOf(to.x - player.pos.x, to.z - player.pos.z);
+      b.strike();
     }
     final p = player.pos;
     events
@@ -923,7 +983,9 @@ class Game implements GameActions, TogetherGame {
     _saves.touch();
   }
 
+  /// Se levanta de un mueble o se baja de una montura.
   void _standUp() {
+    if (_ready) adventure.unseat(player);
     if (_seated case (uid: _, :final back)) {
       player.teleport(back.x, back.y, back.z, back.yaw);
       _hero.animator.setPosture(Posture.none);
@@ -946,6 +1008,7 @@ class Game implements GameActions, TogetherGame {
     _showTalk(_talker.answer(option), _talker);
     if (_talker != adventure) return;
     _refreshAdventure();
+    if (adventure.takeWish() case final b?) ride(b.foe.id);
     if (adventure.takeHeading() case final yaw?) {
       player.teleport(player.pos.x, player.pos.y, player.pos.z, yaw);
       follow.yaw = yaw;
@@ -957,6 +1020,16 @@ class Game implements GameActions, TogetherGame {
     adventure.pick(id);
     _refreshAdventure();
     _saves.touch();
+  }
+
+  /// Llama a una montura y se sube.
+  @override
+  void ride(BossId id) {
+    setBuilding(false);
+    _standUp();
+    if (!adventure.ride(adventure.beast(id), player)) return;
+    follow.reset(player.pos, player.yaw);
+    _glance = 0;
   }
 
   @override
@@ -988,7 +1061,7 @@ class Game implements GameActions, TogetherGame {
 
   @override
   void setBuilding(bool on) {
-    if (on && (hud.mode.value != GameMode.play || hud.dialogue.value != null || adventure.battle != null || adventure.game != null)) return;
+    if (on && (hud.mode.value != GameMode.play || hud.dialogue.value != null || adventure.battle != null || adventure.game != null || adventure.flying)) return;
     if (on && !together.canBuild) return hud.toasts.add('En esta isla las visitas solo miran');
     if (on) _standUp();
     build.set(on: on);

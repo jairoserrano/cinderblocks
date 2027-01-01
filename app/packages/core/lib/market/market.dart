@@ -95,7 +95,7 @@ class Market {
     WorldId.volcan: 'Aquí todo está calentito, recién hecho. ¡Y con este suelo voy rapidísimo! Bueno, casi.',
     WorldId.cumbre: '¡Brrr! Menos mal que llevo la casa puesta. Pasa, que hay estufa. Pequeña, pero hay.',
     WorldId.luna: 'Aquí peso tan poquito que por fin corro. ¡Mira qué rápido! ¿No? Pues yo lo noto.',
-    WorldId.nido: 'Dicen que por aquí hay una pariente mía. Larga, muy larga. No somos familia, que quede claro.',
+    WorldId.gruta: 'La vecina de ahí dentro ronca con los ojos abiertos. Yo no digo nada. Yo solo vendo sombreros.',
     WorldId.selva: 'Cuidado, que el suelo resbala un poco. Es culpa mía, perdón.',
   };
 

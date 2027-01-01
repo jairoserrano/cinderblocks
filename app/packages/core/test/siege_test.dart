@@ -5,6 +5,8 @@ import 'dart:math' as math;
 import 'package:cinderblocks_core/cinderblocks_core.dart';
 import 'package:test/test.dart';
 
+import 'fighter.dart';
+
 /// La defensa del pueblo de principio a fin, en la isla de verdad.
 void main() {
   const dt = 1 / 60;
@@ -26,7 +28,13 @@ void main() {
         },
     },
     'kittens': {'momo': 3},
-    'saga': {'armor': true, 'blessed': true, 'met': true, 'siege': ?siege},
+    'saga': {
+      'armor': true,
+      'blessed': true,
+      'met': true,
+      'siege': ?siege,
+      'beaten': ['tragamar', 'alba', 'mandrok'],
+    },
   };
 
   Adventure make([Object? data]) {
@@ -109,26 +117,13 @@ void main() {
     read(a);
   }
 
-  /// Pelea hasta el final. [skill] = cada cuánto acierta el tajo; al vecino lo lleva andando.
-  double fight(Adventure a, double skill, {double limit = 400}) {
-    final random = math.Random(3), b = a.battle!;
-    Ember? judged;
+  /// Pelea hasta el final, llevando al vecino andando.
+  double fight(Adventure a, double skill, {double limit = 600}) {
+    final f = Fighter(a.battle!, p, skill, seed: 3);
     var t = 0.0;
     for (; t < limit && a.scene != StoryScene.alba; t += dt) {
       if (a.scene == StoryScene.fuga) play(a, StoryScene.fuga);
-      if (b.round == Round.escolta) {
-        final to = b.led ? b.door : Spot(b.ward!.pos.x, 0, b.ward!.pos.z), dx = to.x - p.pos.x, dz = to.z - p.pos.z, d = math.sqrt(dx * dx + dz * dz);
-        if (d > 1.2) {
-          final k = 4.5 * dt / d;
-          p.pos.set(p.pos.x + dx * k, island.groundY(p.pos.x, p.pos.z) + 0.02, p.pos.z + dz * k);
-        }
-      }
-      final e = b.near;
-      if (e != null && !identical(e, judged)) {
-        judged = e;
-        if (random.nextDouble() < skill) b.strike();
-      }
-      if (e == null) judged = null;
+      f.act(dt);
       step(a);
     }
     return t;
@@ -187,7 +182,7 @@ void main() {
     expect(make(b.serialize()).siege.step, SiegeStep.campana);
   });
 
-  for (final (name, skill, falls) in const [('con buen ojo', 0.95, 0), ('fallando mucho', 0.4, 99)]) {
+  for (final (name, skill, falls) in const [('con buen ojo', 0.95, 1), ('fallando mucho', 0.4, 99)]) {
     test('la batalla $name se gana', () {
       final a = make(saved(siege: {'step': 'campana'}));
       go(const Spot(0, 0, -8));
@@ -198,6 +193,8 @@ void main() {
       print('$name: ${t.toStringAsFixed(0)} s, ${b.falls} respiros');
       expect(b.falls, lessThanOrEqualTo(falls));
       play(a, StoryScene.alba);
+      go(const Spot(0, 0, -8));
+      spend(a, 0.1);
       expect((a.siege.step, a.quest!.id, a.stella.visible, a.phoenix.visible, a.celebrating), (SiegeStep.princesa, 'princesa', true, true, true));
       expect(story.neighbors.every((n) => n.mode == NpcMode.libre), isTrue);
       go(Land.front(AdventureSiege.court, 1.8));
@@ -205,7 +202,9 @@ void main() {
       expect(a.nearest(p.pos), a.stella);
       for (var n = a.talk(a.stella); n != null; n = a.answer(0)) {}
       play(a, StoryScene.rapto);
-      expect((a.siege.step, a.saga, a.quest!.id, a.phoenix.visible, a.celebrating), (SiegeStep.rescate, SagaStep.luna, 'rescate', false, false));
+      spend(a, 0.1);
+      expect((a.siege.step, a.saga, a.quest!.id, a.phoenix.visible, a.celebrating), (SiegeStep.rescate, SagaStep.luna, 'luna', true, false));
+      expect((a.beast(BossId.tizon).friend, a.beast(BossId.alba).friend, a.dragon.visible, a.dragon.rainbow), (true, true, true, true));
       expect(a.caged!.$1, a.stella);
       final again = make(a.serialize());
       expect((again.siege.step, again.saga), (SiegeStep.rescate, SagaStep.luna));
@@ -218,7 +217,7 @@ void main() {
     a.scene = StoryScene.regreso;
     play(a, StoryScene.regreso);
     spend(a, 90);
-    expect((a.battle!.round, a.battle!.falls > 0, a.battle!.hearts > 0), (Round.primera, true, true));
+    expect((a.battle!.round, a.battle!.falls > 0, a.battle!.hearts > 0), (Round.pelea, true, true));
   });
 
   test('salir por un portal en plena batalla la deja para luego', () {

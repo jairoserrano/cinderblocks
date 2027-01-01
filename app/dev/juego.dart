@@ -19,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../packages/core/test/fighter.dart';
 import 'visor.dart';
 
 typedef _K = (LogicalKeyboardKey, PhysicalKeyboardKey);
@@ -34,8 +35,10 @@ const _i = (LogicalKeyboardKey.keyI, PhysicalKeyboardKey.keyI), _esc = (LogicalK
 /// Con MUNDOS=1 sigue desde el primer mundo a salvo: cruza cada portal, supera un reto, encuentra a los gatitos,
 /// prueba sus poderes, se pone la armadura maldita y visita a la bruja.
 /// Con ASEDIO=1 empieza con los tres mundos a salvo: levanta la muralla, llama a los vecinos, pelea y conoce a Stella.
-/// Con MUNDOS=2 recorre los tres últimos mundos: luna, cumbre y nido.
-/// Con FINAL=luna juega del portal de plata a la gran elección; con FINAL=nido, de ahí al final y los minijuegos. PAPELES=1 = con Stella.
+/// Con MUNDOS=2 recorre los tres últimos mundos: luna, cumbre y gruta.
+/// Con JEFES=tragamar,alba reta a cada uno, le gana, lo monta y se baja.
+/// Con FINAL=luna juega del portal de plata a la gran elección; con FINAL=gruta, de ahí al final y los minijuegos. PAPELES=1 = con Stella.
+/// Con RASGOS=1 se hace un chico con barba en el creador y sale a ver a los vecinos.
 /// Con TIENDA=1 junta monedas, se prueba ropa, compra un pack y lo encuentra en el creador.
 /// Con RED=anfitrion abre su isla y con RED=visita entra en ella: hay que lanzar las dos a la vez.
 /// Con RED=mirar entra en la primera isla que encuentre, sin tocar nada, y sale: para probar con otro aparato de verdad.
@@ -48,7 +51,9 @@ void main() async {
   if (resume) await SharedPreferencesAsync().setString('partida', SaveData(introSeen: true, place: const {'checkpoint': 2}).encode());
   final adventure = Platform.environment['AVENTURA'] == '1';
   if (adventure) await SharedPreferencesAsync().setString('partida', SaveData(introSeen: true, stars: [for (var i = 1; i < 32; i++) i]).encode());
-  if (Platform.environment['TIENDA'] == '1') await SharedPreferencesAsync().setString('partida', SaveData(introSeen: true).encode());
+  if (Platform.environment['TIENDA'] == '1' || Platform.environment['RASGOS'] == '1') {
+    await SharedPreferencesAsync().setString('partida', SaveData(introSeen: true).encode());
+  }
   final net = Platform.environment['RED'], hosting = net == 'anfitrion';
   if (net != null) {
     final look = hosting
@@ -56,7 +61,11 @@ void main() async {
         : const AvatarLook(name: 'Lucas', hair: 'hair_spiky', shirtColor: 0xFF8A3D, back: 'back_cape');
     await SharedPreferencesAsync().setString('partida', SaveData(introSeen: true, look: look).encode());
   }
-  final ending = Platform.environment['FINAL'], swap = Platform.environment['PAPELES'] == '1';
+  final hunt = [
+    for (final b in (Platform.environment['JEFES'] ?? '').split(','))
+      if (BossId.values.asNameMap()[b] case final id?) id,
+  ];
+  final ending = hunt.isNotEmpty ? 'jefes' : Platform.environment['FINAL'], swap = Platform.environment['PAPELES'] == '1';
   final siege = Platform.environment['ASEDIO'] == '1',
       far = Platform.environment['MUNDOS'] == '2',
       tour = Platform.environment['MUNDOS'] == '1' || far || siege || ending != null;
@@ -78,22 +87,37 @@ void main() async {
               : siege || far
               ? {'arrecife': done, 'volcan': done, 'selva': done}
               : {'arrecife': done},
-          if (siege) 'saga': {'armor': true, 'blessed': true, 'met': true},
+          if (siege)
+            'saga': {
+              'armor': true,
+              'blessed': true,
+              'met': true,
+              'beaten': ['tragamar', 'alba', 'mandrok'],
+            },
+          if (!siege && !far && ending == null)
+            'saga': {
+              'beaten': ['tragamar'],
+            },
           if (far)
             'saga': {
               'armor': true,
               'blessed': true,
               'met': true,
+              'beaten': ['tizon', 'tragamar', 'alba', 'mandrok', 'sisi'],
               'siege': {'step': 'rescate'},
-              'finale': {'step': 'libre'},
+              'finale': {'step': 'camino'},
             },
           if (ending != null)
             'saga': {
               'armor': true,
               'blessed': true,
               'met': true,
+              'beaten': [
+                for (final b in BossId.values)
+                  if (b != BossId.malva && !hunt.contains(b) && (b != BossId.sisi || ending != 'luna')) b.name,
+              ],
               'siege': {'step': 'rescate'},
-              if (ending == 'nido') 'finale': {'step': 'camino', 'swapped': swap},
+              if (ending != 'luna') 'finale': {'step': 'camino', 'swapped': swap},
             },
           'kittens': {'momo': 3, 'gotin': 3, 'cuarzo': 3, if (ending != null) 'copo': 3},
           'with': 'momo',
@@ -142,9 +166,11 @@ void main() async {
     ),
   );
   Future<void> press(_K k, [int hold = 60]) async {
-    // Con dos partidas a la vez, la ventana de atrás pierde la selección: se le devuelve.
-    if (net != null && WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
-      ui.channelBuffers.push('flutter/lifecycle', const StringCodec().encodeMessage('AppLifecycleState.resumed'), (_) {});
+    // Con varias partidas a la vez, la ventana de atrás pierde la selección: se le devuelve.
+    for (var i = 0; i < 8 && (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed || FocusManager.instance.primaryFocus == null); i++) {
+      for (final s in const ['inactive', 'resumed']) {
+        ui.channelBuffers.push('flutter/lifecycle', const StringCodec().encodeMessage('AppLifecycleState.$s'), (_) {});
+      }
       await wait(120);
     }
     send(k, ui.KeyEventType.down);
@@ -208,6 +234,72 @@ void main() async {
     await wait(500);
     check('tienda abierta con ${hud.shop.value?.packs.length} packs', hud.mode.value == GameMode.shop && hud.shop.value!.packs.isNotEmpty);
     await shot('tienda-abierta');
+  }
+
+  if (Platform.environment['RASGOS'] == '1') {
+    Rect box(Element e) {
+      final b = e.findRenderObject()! as RenderBox;
+      return b.localToGlobal(Offset.zero) & b.size;
+    }
+
+    Rect? selected() => FocusManager.instance.primaryFocus?.rect;
+
+    Rect? find(String label) {
+      Rect? at;
+      void read(Element e) {
+        if (e.widget case final Text t when t.data == label) at ??= box(e);
+        if (at == null) e.visitChildren(read);
+      }
+
+      WidgetsBinding.instance.rootElement!.visitChildren(read);
+      return at;
+    }
+
+    /// Va con las flechas hasta el botón que dice [label] y lo pulsa, como quien usa el control.
+    Future<bool> choose(String label) async {
+      for (var i = 0; i < 24; i++) {
+        final to = find(label), at = selected();
+        if (to == null || at == null) return false;
+        if (at.contains(to.center)) {
+          await press(accept);
+          await wait(400);
+          return true;
+        }
+        final d = to.center - at.center;
+        await press(d.dy.abs() > 14 ? (d.dy > 0 ? _down : _up) : (d.dx > 0 ? _right : _left));
+      }
+      return false;
+    }
+
+    final girl = hud.look.value;
+    check('con flechas se llega a «Chico»', await choose('Chico'));
+    check('ahora es un chico: ${hud.look.value.hair}', hud.look.value.isMan && hud.look.value.skinColor == girl.skinColor && hud.look.value.name == girl.name);
+    await shot('chico');
+    check('se pone un traje', await choose('Pirata'));
+    check(
+      'y no le cambia los rasgos: ${hud.look.value.hat}',
+      hud.look.value.isMan && hud.look.value.hat == 'hat_pirate' && !hud.look.value.bottom.startsWith('skirt'),
+    );
+    await shot('chico-traje');
+    check('se llega a la barba', await choose('Cara') && await choose('Bigote'));
+    check('lleva bigote', hud.look.value.beard == 'beard_mustache');
+    await shot('chico-bigote');
+    check('sale a jugar', await choose('¡Jugar!') && hud.mode.value == GameMode.play);
+    await wait(600);
+    await shot('chico-jugando');
+    for (final id in const ['tomas', 'musgo', 'nube', 'pixel']) {
+      final h = game.story.neighbors.firstWhere((n) => n.npc.id == id), yaw = h.npc.home.yaw + math.pi;
+      game.player.teleport(h.pos.x - math.sin(yaw) * 2.1, h.pos.y + 0.1, h.pos.z - math.cos(yaw) * 2.1, yaw);
+      game.follow.reset(game.player.pos, yaw + 0.5);
+      await wait(1300);
+      await shot(id);
+    }
+    game.suspend();
+    await wait(300);
+    final saved = SaveData.decode(await SharedPreferencesAsync().getString('partida'), math.Random(1)).look;
+    check('queda guardado', saved.isMan && saved.beard == 'beard_mustache');
+    log('FIN en ${sw.elapsedMilliseconds} ms');
+    exit(0);
   }
 
   if (Platform.environment['TIENDA'] == '1') {
@@ -511,27 +603,74 @@ void main() async {
         await wait(500);
       }
 
-      /// Pelea sin moverse, con el botón.
-      Future<void> fight(Foe foe) async {
+      /// Pelea de verdad: esquiva, salta, devuelve y golpea con los mismos botones que quien juega.
+      Future<void> fight(BossId id) async {
+        final foe = Foe.of(id);
         check('empieza el duelo con ${foe.name}', hud.mode.value == GameMode.play && a.battle?.foe == foe);
         final b = a.battle;
         if (b == null) return;
-        var struck = 0;
-        for (var i = 0; i < 2400 && a.battle == b; i++) {
-          await wait(50);
-          if (i == 60) await shot('duelo-${foe.name}');
-          if (b.near == null) continue;
-          if (struck == 0) await shot('bola-${foe.name}');
-          await until(() => hud.prompt.value != null || b.near == null, 1);
-          await press(tv ? _ok : _e);
-          if (++struck == 3) await shot('mitad-${foe.name}');
-        }
-        check('${foe.name} se rinde (${b.falls} respiros)', b.round == Round.fin);
+        await _duel(game, b, wait, shot, check);
       }
 
       await until(() => hud.dialogue.value != null, 2);
       await read();
-      if (ending == 'luna') {
+      if (ending == 'jefes') {
+        for (final id in hunt) {
+          final b = a.beast(id), l = a.landOf(id)!, name = b.foe.name;
+          game.travel(l.def.id);
+          await wait(900);
+          await read();
+          check('misión: ${hud.quest.value?.title}', hud.quest.value?.id == 'jefe-${l.def.id.name}');
+          final at = l.arena;
+          await use(Spot(at.x, at.y, at.z, at.yaw + math.pi), 3.4, 'Retar a $name');
+          await read();
+          await film(StoryScene.jefe);
+          await fight(id);
+          await film(StoryScene.amigo);
+          await read();
+          check('$name es de los nuestros', b.friend && !hud.mounts.value.firstWhere((m) => m.id == id).riding);
+          await wait(600);
+          await shot('amigo-$name');
+          game.ride(id);
+          await wait(500);
+          check('va montado: ${hud.prompt.value}', a.riding == b && hud.prompt.value == 'Bajar de $name' && game.follow.hold != null);
+          await shot('monta-$name');
+          final from = Spot(game.player.pos.x, game.player.pos.y, game.player.pos.z);
+          await press(_up, 2600);
+          await shot('pasea-$name');
+          await press(_left, 900);
+          await press(_up, 1400);
+          await shot('pasea-$name-2');
+          check(
+            'avanza ${from.flatDistance(game.player.pos.x, game.player.pos.z).round()} m, sube ${(game.player.pos.y - from.y).round()} m',
+            from.flatDistance(game.player.pos.x, game.player.pos.z) > 5,
+          );
+          if (a.flying) {
+            // Hasta tierra firme, y al suelo flotando.
+            for (var i = 0; i < 400 && a.riding != null; i++) {
+              await wait(100);
+              if (i % 10 == 9) game.interact();
+            }
+          } else {
+            await press(tv ? _ok : _e);
+          }
+          await until(() => game.player.grounded || game.player.swimming, 16);
+          check('se baja', a.riding == null && game.follow.hold == null);
+          await shot('baja-$name');
+        }
+        // Y desde el menú: la primera de la lista es Tizón.
+        await back();
+        for (var i = 0; i < 3; i++) {
+          await press(_down);
+        }
+        await press(accept);
+        await wait(500);
+        await shot('monturas');
+        await press(accept);
+        await wait(900);
+        check('Tizón viene a buscarte: ${hud.prompt.value}', a.riding?.foe.id == BossId.tizon);
+        await shot('sube-a-tizon');
+      } else if (ending == 'luna') {
         final l = a.atlas.land(WorldId.luna);
         check('misión: ${hud.quest.value?.title}', hud.quest.value?.id == 'rescate');
         await cross(l);
@@ -551,7 +690,7 @@ void main() async {
         await use(a.ring, 0.5, 'Cantar la nana');
         await read();
         await film(StoryScene.nana);
-        await fight(Foe.alba);
+        await fight(BossId.sisi);
         await film(StoryScene.estrella);
         await until(() => hud.dialogue.value != null, 3);
         for (var i = 0; i < 12 && hud.dialogue.value != null; i++) {
@@ -575,7 +714,7 @@ void main() async {
         await read();
         await shot('cumbre');
       } else {
-        final l = a.atlas.land(WorldId.nido);
+        final l = a.atlas.land(WorldId.gruta);
         game.pickKitten(KittenId.copo);
         var z = -20.0;
         while (game.world.island.groundY(0, z) > -0.6) {
@@ -587,8 +726,8 @@ void main() async {
         check('con Copo se anda sobre el mar', !game.player.swimming && game.player.pos.y > game.world.island.water - 0.1 && game.player.pos.z < z - 4);
         await cross(l);
         await read();
-        await shot('nido');
-        for (final id in const [WorldId.nido, WorldId.cumbre]) {
+        await shot('gruta');
+        for (final id in const [WorldId.gruta, WorldId.cumbre]) {
           if (a.here?.def.id != id) game.travel(id);
           await wait(600);
           await browse(a.market.stall(id));
@@ -603,12 +742,13 @@ void main() async {
           await back();
           await wait(400);
         }
-        game.travel(WorldId.nido);
+        game.travel(WorldId.gruta);
         await wait(900);
-        await use(Spot(a.nest.x, a.nest.y, a.nest.z, 0), 4.6, 'Acercarte a Tizón');
+        final c0 = a.cave;
+        await use(Spot(c0.x, c0.y, c0.z, math.pi), 2, 'Retar a Malva');
         await read();
-        await film(StoryScene.tesoros);
-        await fight(Foe.vibora);
+        await film(StoryScene.bruja);
+        await fight(BossId.malva);
         // Las dos últimas van seguidas.
         await film(StoryScene.espejo);
         check('final', a.free && a.here == null);
@@ -641,6 +781,9 @@ void main() async {
         await shot('marca');
         await read();
         await use(Adventure.den, 3.4, 'Hablar con Tizón');
+        await shot('charla-tizon');
+        await press(tv ? _down : _right);
+        await press(tv ? _down : _right);
         await press(accept);
         await wait(400);
         check('a volar', a.game is Ride);
@@ -732,7 +875,6 @@ void main() async {
       await wait(500);
       check('empieza la batalla', hud.mode.value == GameMode.play && a.battle != null);
       final b = a.battle!;
-      var struck = false, missed = 0;
       Future<void> film(List<String> names) async {
         for (final name in names) {
           await wait(2600);
@@ -742,32 +884,9 @@ void main() async {
         await wait(300);
       }
 
-      for (var i = 0; i < 2400 && a.siege.step == SiegeStep.batalla; i++) {
-        await wait(50);
-        if (hud.mode.value == GameMode.intro) {
-          if (b.round != Round.fin) await film(const ['puerta', 'pixel']);
-          if (b.round == Round.fin) break;
-          continue;
-        }
-        if (b.near != null) {
-          final before = b.near!;
-          if (!struck) await shot('bola');
-          // El aviso tarda una décima; quien juega también.
-          await until(() => hud.prompt.value != null || b.near == null, 1);
-          await press(tv ? _ok : _e);
-          if (!before.back) missed++;
-          if (!struck) await shot('devuelta');
-          struck = true;
-        }
-        if (b.round == Round.escolta && hud.mode.value == GameMode.play) {
-          final to = b.led ? b.door : Spot(b.ward!.pos.x, 0, b.ward!.pos.z), p = game.player.pos, d = to.flatDistance(p.x, p.z);
-          if (d > 1.4) game.player.teleport(p.x + (to.x - p.x) / d * 0.35, p.y, p.z + (to.z - p.z) / d * 0.35, angleOf(to.x - p.x, to.z - p.z));
-          if (i % 60 == 0) await shot('escolta');
-        }
-      }
-      check('Tizón se rinde (${b.falls} respiros, $missed tajos al aire)', b.round == Round.fin);
+      await _duel(game, b, wait, shot, check, between: () => film(const ['puerta', 'pixel']));
       await until(() => hud.mode.value == GameMode.intro, 4);
-      await film(const ['luz', 'alba', 'huye', 'stella']);
+      await film(const ['bocanada', 'colores', 'alba', 'stella']);
       check('Stella y Alba en la plaza', a.stella.visible && a.phoenix.visible && s.step == SiegeStep.princesa);
       await wait(400);
       await read();
@@ -778,8 +897,8 @@ void main() async {
       await shot('stella');
       await read();
       await until(() => hud.mode.value == GameMode.intro, 3);
-      await film(const ['ojos', 'hechizo', 'rapto', 'pluma']);
-      check('se la llevan', s.step == SiegeStep.rescate && a.caged?.$1 == a.stella && !a.phoenix.visible);
+      await film(const ['ojos', 'bruja', 'rapto', 'pluma']);
+      check('se la llevan', s.step == SiegeStep.rescate && a.caged?.$1 == a.stella && a.phoenix.visible && a.dragon.visible);
       await wait(400);
       await shot('despues');
       await read();
@@ -834,6 +953,7 @@ void main() async {
         for (final r in l.runs) {
           r.wins[0] = 1;
         }
+        a.beast(l.def.boss).friend = true;
         game.pickKitten(null);
         await wait(300);
         if (l.def.id == WorldId.volcan) {
@@ -853,12 +973,10 @@ void main() async {
           check('la flecha lleva al portal de la selva: ${hud.quest.value?.title}', hud.quest.value?.id == 'malva');
         }
         if (l.def.id == WorldId.selva) {
-          await use(l.mark!, 2, 'Hablar con Malva');
-          await shot('malva');
+          await use(l.mark!, 2, 'Mirar el caldero');
+          await shot('recetario');
           await read();
-          check('Malva cuenta la maldición: ${hud.quest.value?.title}', hud.quest.value?.id == 'encanto');
-          await use(l.mark!, 2, 'Hablar con Malva');
-          await press(accept);
+          check('el libro cuenta la maldición: ${hud.quest.value?.title}', hud.quest.value?.id == 'encanto');
           await until(() => hud.mode.value == GameMode.intro, 3);
           for (var i = 0; i < 3; i++) {
             await wait(1500);
@@ -1235,4 +1353,45 @@ Future<void> _powers(Game game, Land l, Future<void> Function(int) wait, Future<
       check('Nimbo da otro salto', p.airJumps == 1);
     default:
   }
+}
+
+/// Juega un duelo entero con los botones y guarda sus momentos. [between] = la escena que lo parte en dos.
+Future<void> _duel(
+  Game game,
+  Battle b,
+  Future<void> Function(int) wait,
+  Future<void> Function(String) shot,
+  void Function(String, bool) check, {
+  Future<void> Function()? between,
+}) async {
+  final a = game.adventure, hud = game.hud, name = b.foe.name, bot = Fighter(b, game.player, 0.85, swing: game.swing, jump: game.controls.touchJump);
+  final sw = Stopwatch()..start(), seen = <String>{};
+  Future<void> once(String what, bool on) async {
+    if (on && seen.add(what)) await shot('$what-$name');
+  }
+
+  var last = 0;
+  while (a.battle == b && b.round != Round.fin && sw.elapsed.inSeconds < 280) {
+    await wait(30);
+    if (hud.mode.value == GameMode.intro) {
+      await between?.call();
+      last = sw.elapsedMilliseconds;
+      continue;
+    }
+    final now = sw.elapsedMilliseconds;
+    bot.act(math.min(0.08, (now - last) / 1000));
+    last = now;
+    await once('empieza', now > 3400);
+    await once('bola', b.near != null);
+    await once('lluvia', b.falling.any((f) => f.live && f.t > 0.7));
+    await once('onda', b.shocks.any((s) => s.live && s.r > 3));
+    await once('embiste', b.dash >= 0 && b.dash < 0.05);
+    await once('acecha', b.ambush > 0.4);
+    await once('sale', b.ambush > 1.1);
+    await once('cansado', b.tired && b.close);
+    await once('golpe', b.tired && b.close && bot.blows > 3 && hud.blows.value.isNotEmpty);
+    await once('furioso', b.phase == 2);
+    await once('escolta', b.round == Round.escolta && b.led);
+  }
+  check('$name se rinde en ${sw.elapsed.inSeconds} s (${b.falls} respiros, ${bot.blows} golpes, momentos: ${seen.length})', b.round == Round.fin);
 }

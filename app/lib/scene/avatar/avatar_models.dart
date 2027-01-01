@@ -94,7 +94,7 @@ class PieceMerger {
 
 /// Modelos del personaje, cargados una vez y compartidos por todos los que hay en la isla.
 class AvatarModels {
-  AvatarModels._(this._materials, this._body, this.pivots, this._accessories, this.faceOpen, this.faceClosed)
+  AvatarModels._(this._materials, this._body, this.pivots, this._accessories, this._faces)
     : glass = _materials.matte(translucent: true),
       flame = _materials.matte(glow: 1);
 
@@ -142,8 +142,8 @@ class AvatarModels {
   final Map<Joint, Vector3> pivots;
   final Map<String, Accessory> _accessories;
 
-  /// La cara es la misma malla con dos encuadres de la hoja: ojos abiertos y cerrados.
-  final MeshGeometry faceOpen, faceClosed;
+  /// La cara es la misma malla con dos encuadres de la hoja, ojos abiertos y cerrados; una por cabeza.
+  final Map<String, (MeshGeometry open, MeshGeometry closed)> _faces;
   final Material glass, flame;
 
   static Future<AvatarModels> load(Materials materials) async {
@@ -153,14 +153,16 @@ class AvatarModels {
       loadScene('assets/models/accessories.glb'),
     ).wait;
     final body = {for (final n in _tops(avatar)) n.name: n};
-    final face = body['Head']!.mesh!.primitives.firstWhere((p) => p.material.name == 'Face').geometry.extractMeshData();
     return AvatarModels._(
       materials,
       body.map((name, n) => MapEntry(name, _pieces(n))),
       {for (final j in Joint.values) j: body[_node(j)]!.position.clone()},
       {for (final n in _tops(hair).followedBy(_tops(extras))) ..._accessory(n)},
-      _face(face, closed: false),
-      _face(face, closed: true),
+      {
+        for (final head in const ['Head', 'HeadMan'])
+          if (body[head]!.mesh!.primitives.firstWhere((p) => p.material.name == 'Face').geometry.extractMeshData() case final d)
+            head: (_face(d, closed: false), _face(d, closed: true)),
+      },
     );
   }
 
@@ -214,28 +216,32 @@ class AvatarModels {
     return out;
   }
 
+  static String _head(AvatarLook look) => look.isMan ? 'HeadMan' : 'Head';
+  MeshGeometry face(AvatarLook look, {required bool closed}) => closed ? _faces[_head(look)]!.$2 : _faces[_head(look)]!.$1;
+
   Accessory? hair(AvatarLook look) => _accessories['${look.hair}_${_hairUnder[look.hat] ?? 'free'}'];
   Accessory? operator [](String id) => _accessories[id];
 
   /// Qué piezas forman una parte del cuerpo según lo que lleve de cintura para abajo.
-  static List<String> _wearing(Joint j, String bottom) => switch (j) {
+  static List<String> _wearing(Joint j, AvatarLook look) => switch (j) {
+    Joint.head => [_head(look), if (look.isMan && look.beard != 'none') look.beard],
     Joint.torso => const ['Torso', 'Hips'],
     Joint.legL || Joint.legR => [
-      switch (bottom) {
+      switch (look.bottom) {
         'pants' => 'ThighPants',
         'shorts' => 'ThighShort',
         _ => 'ThighBare',
       },
     ],
-    Joint.shinL || Joint.shinR => [bottom == 'pants' ? 'ShinPants' : 'ShinBare'],
+    Joint.shinL || Joint.shinR => [look.bottom == 'pants' ? 'ShinPants' : 'ShinBare'],
     _ => [_node(j)],
   };
 
   /// Parte del cuerpo con sus colores, lista para añadirle accesorios.
   PieceMerger body(Joint j, AvatarLook look, {required bool outline}) {
     final m = PieceMerger(outline: outline), paint = _clothes(look);
-    for (final name in _wearing(j, look.bottom)) {
-      m._add(_body[name]!, paint, normals: j == Joint.head ? (p) => p.calm ??= _calm(p.data.normals!) : null);
+    for (final name in _wearing(j, look)) {
+      m._add(_body[name]!, paint, normals: name.startsWith('Head') ? (p) => p.calm ??= _calm(p.data.normals!) : null);
     }
     return m;
   }
@@ -247,9 +253,14 @@ class AvatarModels {
   }
 
   static Vector4? Function(String) _clothes(AvatarLook look) {
-    final skin = rgbLinear(look.skinColor), pants = rgbLinear(look.pantsColor), shoes = rgbLinear(look.shoesColor), white = Vector4.all(1);
+    final hair = PieceMerger.tinted(look.hairColor)('Hair'),
+        skin = rgbLinear(look.skinColor),
+        pants = rgbLinear(look.pantsColor),
+        shoes = rgbLinear(look.shoesColor),
+        white = Vector4.all(1);
     return (m) => switch (m) {
       'Skin' => skin,
+      'Hair' => hair,
       'Pants' => pants,
       'PantsDark' => PieceMerger._shade(pants),
       'Shoes' => shoes,

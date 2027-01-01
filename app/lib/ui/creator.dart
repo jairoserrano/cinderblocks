@@ -214,6 +214,15 @@ class _CreatorViewState extends State<CreatorView> {
         children: [
           if (_tab == 0) ...[
             _wrap([
+              for (final e in features.entries)
+                IriButton(
+                  selected: look.features == e.key,
+                  onPressed: () => _change(_as(look, e.key)),
+                  child: Tagged(e.key == 'strong' ? Icons.face_6_rounded : Icons.face_3_rounded, e.value),
+                ),
+            ]),
+            const SizedBox(height: 14),
+            _wrap([
               for (final s in skins) _outfit(s.label, s.look, () => _change(look.wearing(s.look))),
               for (final p in packs)
                 if (_owned.contains(p.id)) _outfit(p.label, p.look.copyWith(hairColor: p.look.backColor), () => _change(look.dressed(p.look))),
@@ -233,17 +242,38 @@ class _CreatorViewState extends State<CreatorView> {
               for (final e in options.entries)
                 if (canWear(e.key, _owned)) IriButton(selected: t.get!(look) == e.key, onPressed: () => _change(t.set!(look, e.key)), child: Text(e.value)),
             ]),
+          if (t.options == faces && look.isMan) ...[
+            _title('Barba'),
+            _wrap([
+              for (final e in beards.entries)
+                IriButton(
+                  selected: look.beard == e.key,
+                  onPressed: () => _change(look.copyWith(beard: e.key)),
+                  child: Text(e.value),
+                ),
+            ]),
+          ],
           for (final (label, palette, get, set) in t.paints) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 14, bottom: 8),
-              child: Text(label, style: IriTheme.text),
-            ),
+            _title(label),
             _wrap([for (final c in palette) Swatch(rgb: c, selected: get(look) == c, onPressed: () => _change(set(look, c)))]),
           ],
         ],
       ),
     );
   }
+
+  /// Cambia de rasgos. Si todavía lleva un peinado o una falda del otro estilo, empieza por uno que le vaya; luego se cambia todo.
+  AvatarLook _as(AvatarLook look, String id) {
+    final next = look.copyWith(features: id);
+    if (id == look.features) return look;
+    if (!next.isMan) return next.copyWith(hair: boyHairs.contains(look.hair) ? 'hair_long' : null);
+    return next.copyWith(hair: boyHairs.contains(look.hair) ? null : boyHairs.first, bottom: look.bottom.startsWith('skirt') ? 'pants' : null);
+  }
+
+  Widget _title(String label) => Padding(
+    padding: const EdgeInsets.only(top: 14, bottom: 8),
+    child: Text(label, style: IriTheme.text),
+  );
 
   Widget _wrap(List<Widget> children) => Wrap(spacing: 10, runSpacing: 10, children: children);
 

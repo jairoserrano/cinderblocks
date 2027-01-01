@@ -84,6 +84,9 @@ class Siege {
   late final shelter = _at(-7.5, -16.5, groundY);
   late final door = _by(0, 3.2), bell = _by(3.9, 3.0);
 
+  /// Donde se pelea: en la explanada, delante de la fuente.
+  static const arena = Spot(0, 0, -9.5);
+
   /// Donde Pixel dejó su patito.
   static const toy = Spot(3.6, 0, 5.4);
 
@@ -164,13 +167,13 @@ class Siege {
   }
 
   /// Suena la campana y empieza la batalla (la escena la cuenta la aventura).
-  void toll(Flyer boss) {
+  void toll(Flyer boss, {bool shielded = true}) {
     step = SiegeStep.batalla;
     ring = 1;
     for (final n in people) {
       n.mode = NpcMode.dentro;
     }
-    battle = Battle(events, Foe.tizon, boss, ward: pixel, toy: toy, door: door, groundY: groundY);
+    battle = Battle(events, Foe.of(BossId.tizon), boss, at: arena, shielded: shielded, ward: pixel, toy: toy, door: door, groundY: groundY);
   }
 
   /// Se fue en mitad de la batalla: habrá que tocar la campana otra vez.

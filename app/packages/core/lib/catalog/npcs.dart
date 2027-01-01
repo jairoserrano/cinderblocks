@@ -63,8 +63,10 @@ const npcs = <Npc>[
     look: AvatarLook(
       name: 'Don Tomás',
       skinColor: 0xE0A878,
+      features: 'strong',
+      beard: 'beard_full',
       face: 'wink',
-      hair: 'hair_short',
+      hair: 'hair_crop',
       hairColor: 0xE9E6F2,
       hat: 'hat_beanie',
       hatColor: 0xD9532C,
@@ -118,6 +120,8 @@ const npcs = <Npc>[
     look: AvatarLook(
       name: 'Profe Musgo',
       skinColor: 0xF6C9A0,
+      features: 'strong',
+      beard: 'beard_short',
       face: 'freckles',
       hair: 'hair_curly',
       hairColor: 0xD9532C,
@@ -173,8 +177,10 @@ const npcs = <Npc>[
     look: AvatarLook(
       name: 'Capitán Nube',
       skinColor: 0xFFE0C7,
+      features: 'strong',
+      beard: 'beard_mustache',
       face: 'surprised',
-      hair: 'hair_short',
+      hair: 'hair_quiff',
       hairColor: 0xB5763A,
       hat: 'hat_helmet',
       hatColor: 0xFFFFFF,
@@ -200,6 +206,7 @@ const npcs = <Npc>[
     look: AvatarLook(
       name: 'Pixel',
       skinColor: 0xC18555,
+      features: 'strong',
       face: 'cat',
       hair: 'hair_spiky',
       hairColor: 0x8DDB4F,

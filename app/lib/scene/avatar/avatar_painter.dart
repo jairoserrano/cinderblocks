@@ -35,7 +35,7 @@ class AvatarSheet {
       c.clipRect(area);
       c.translate(area.left + 4, area.top + 4);
       c.scale(_faceSide / 1000);
-      _Face(c, _rgb(look.skinColor)).draw(look.face, closed);
+      _Face(c, _rgb(look.skinColor), man: look.isMan).draw(look.face, closed);
       c.restore();
     }
     _hair(c);
@@ -85,7 +85,7 @@ class _Eye {
 
 /// Cara de dibujo animado en un cuadro de 1000: ojos en x = 500 ± 208, y = 475, para que cuadren con las gafas.
 class _Face {
-  _Face(this.c, this.skin) : dark = skin.computeLuminance() < 0.11 {
+  _Face(this.c, this.skin, {required this.man}) : dark = skin.computeLuminance() < 0.11 {
     c.drawPaint(_fill(skin));
   }
   static const _ex = 208.0, _ey = 475.0, _my = 700.0;
@@ -93,6 +93,9 @@ class _Face {
   static const _green = _Eye(Color(0xFF14533C), Color(0xFF35B57A));
   final Canvas c;
   final Color skin;
+
+  /// Rasgos de chico: ojos más bajos y sin pestañas, cejas gruesas y juntas, nariz recta, sin rubor.
+  final bool man;
 
   /// Con piel oscura los trazos llevan un halo claro para que se distingan.
   final bool dark;
@@ -186,7 +189,9 @@ class _Face {
         _blush(0.9);
         _smile(44, 26);
     }
-    if (id != 'cat') {
+    if (man) {
+      _manly(id);
+    } else if (id != 'cat') {
       c.drawPath(
         Path()
           ..moveTo(501, 594)
@@ -195,6 +200,34 @@ class _Face {
         _stroke(Color.lerp(skin, const Color(0xFF9A3B30), 0.5)!, 6),
       );
     }
+  }
+
+  /// Puente y punta de la nariz, sombra bajo el labio y hoyuelo de la barbilla.
+  void _manly(String id) {
+    final shade = Color.lerp(skin, const Color(0xFF8A3A2C), 0.42)!;
+    c.drawPath(
+      Path()
+        ..moveTo(484, 470)
+        ..quadraticBezierTo(490, 530, 478, 584),
+      _stroke(shade.withValues(alpha: 0.55), 8),
+    );
+    if (id != 'cat') {
+      c.drawPath(
+        Path()
+          ..moveTo(472, 600)
+          ..quadraticBezierTo(486, 616, 502, 612)
+          ..quadraticBezierTo(520, 614, 530, 598),
+        _stroke(shade, 9),
+      );
+    }
+    c
+      ..drawPath(
+        Path()
+          ..moveTo(474, _my + 66)
+          ..quadraticBezierTo(500, _my + 78, 526, _my + 66),
+        _stroke(shade.withValues(alpha: 0.7), 8),
+      )
+      ..drawLine(const Offset(500, 852), const Offset(500, 876), _stroke(shade.withValues(alpha: 0.6), 8));
   }
 
   void _line(double w, Path p) {
@@ -217,8 +250,8 @@ class _Face {
   }
 
   void _openEye(int side, _Eye o) {
-    const rx = 98.0, lash = 25.0;
-    final ry = o.ry, rim = _rim(rx, ry, o.slant, side);
+    final rx = man ? 92.0 : 98.0, lash = man ? 19.0 : 25.0;
+    final ry = o.ry * (man ? 0.62 : 1), slant = o.slant + (man ? 0.05 : 0), rim = _rim(rx, ry, slant, side);
     final shape = Path()..addPolygon(rim, true);
     c
       ..save()
@@ -229,7 +262,7 @@ class _Face {
       ..clipPath(shape)
       ..drawPaint(_fill(_white));
     // El iris brilla de abajo arriba y los reflejos caen siempre del mismo lado.
-    final ix = -side * 6.0, iy = ry * 0.06, ax = rx * 0.82 * o.iris, ay = ry * 0.90 * o.iris;
+    final ix = -side * 6.0, iy = ry * 0.06, ax = rx * (man ? 0.66 : 0.82) * o.iris, ay = ry * (man ? 1.04 : 0.90) * o.iris;
     _oval(c, ix, iy, ax, ay, o.deep);
     final ball = Rect.fromCenter(center: Offset(ix, iy), width: ax * 1.84, height: ay * 1.88);
     c.drawOval(ball, Paint()..shader = Gradient.linear(ball.topCenter, ball.bottomCenter, [o.deep, o.bright, o.glow], const [0, 0.5, 1]));
@@ -237,21 +270,23 @@ class _Face {
     _oval(c, ix, iy - ay * 0.06, o.slit ? ax * 0.16 : ax * 0.42, o.slit ? ay * 0.66 : ay * 0.46, pupil);
     _oval(c, ix, iy + ay * 0.60, ax * 0.52, ay * 0.20, o.glow);
     // Sombra del párpado.
-    c.drawPath(Path()..addPolygon([for (final p in _rim(rx * 1.3, ry, o.slant, side)) p.translate(0, -ry * 1.62)], true), _fill(const Color(0x5A46326E)));
+    c.drawPath(Path()..addPolygon([for (final p in _rim(rx * 1.3, ry, slant, side)) p.translate(0, -ry * 1.62)], true), _fill(const Color(0x5A46326E)));
     _oval(c, ix - ax * 0.34, iy - ay * 0.46, ax * 0.36, ay * 0.27, _white);
     _oval(c, ix + ax * 0.42, iy + ay * 0.36, ax * 0.17, ay * 0.13, _white);
     _oval(c, ix - ax * 0.30, iy + ay * 0.52, ax * 0.10, ay * 0.08, _white);
     final r = ax * 0.24;
-    c.drawPath(
-      Path()..addPolygon([
-        for (var i = 0; i < 8; i++)
-          Offset(
-            ix + ax * 0.40 + (i.isEven ? r : r * 0.28) * math.sin(i * math.pi / 4),
-            iy - ay * 0.34 - (i.isEven ? r * 1.3 : r * 0.34) * math.cos(i * math.pi / 4),
-          ),
-      ], true),
-      _fill(_white),
-    );
+    if (!man) {
+      c.drawPath(
+        Path()..addPolygon([
+          for (var i = 0; i < 8; i++)
+            Offset(
+              ix + ax * 0.40 + (i.isEven ? r : r * 0.28) * math.sin(i * math.pi / 4),
+              iy - ay * 0.34 - (i.isEven ? r * 1.3 : r * 0.34) * math.cos(i * math.pi / 4),
+            ),
+        ], true),
+        _fill(_white),
+      );
+    }
     // Párpado caído: piel sobre la parte alta, y las pestañas a su altura.
     final drop = ry * 2 * o.lid;
     if (drop > 0) {
@@ -262,19 +297,19 @@ class _Face {
 
     final top = [
       for (final p in rim)
-        if (p.dy + o.slant * p.dx * side <= ry * 0.02) p.translate(0, drop * (1 - 0.55 * (p.dx / rx).abs())),
+        if (p.dy + slant * p.dx * side <= ry * 0.02) p.translate(0, drop * (1 - 0.55 * (p.dx / rx).abs())),
     ]..sort((a, b) => (a.dx * side).compareTo(b.dx * side));
     final outer = [for (final p in top) p.translate(side * lash * 0.55 * _far(p, side, rx) * _far(p, side, rx), -lash * (0.35 + 0.75 * _far(p, side, rx)))];
     final ends = top.last;
     final lashes = Path()..addPolygon([...top, ...outer.reversed], true);
-    for (final (k, dx, dy) in const [(0, 48.0, 20.0), (1, 42.0, 46.0), (2, 30.0, 64.0)]) {
+    for (final (k, dx, dy) in man ? const [(0, 20.0, 2.0)] : const [(0, 48.0, 20.0), (1, 42.0, 46.0), (2, 30.0, 64.0)]) {
       final a = ends.translate(-side * rx * 0.10 * k, -ry * 0.10 * k);
       lashes.addPolygon([a.translate(0, -lash * 0.8), a.translate(side * dx, -dy), a.translate(0, lash * 0.35)], true);
     }
     c.drawPath(lashes, _fill(ink));
     final under = [
       for (final p in rim)
-        if (p.dy + o.slant * p.dx * side > ry * 0.55 && p.dx * side > -rx * 0.35) p,
+        if (p.dy + slant * p.dx * side > ry * 0.55 && p.dx * side > -rx * 0.35) p,
     ]..sort((a, b) => a.dx.compareTo(b.dx));
     c.drawPath(Path()..addPolygon(under, false), _stroke(ink, 7));
     final crease = top.sublist(top.length ~/ 4, top.length - top.length ~/ 8);
@@ -309,12 +344,18 @@ class _Face {
   /// [tilt] positivo baja el lado de la nariz (decidida); negativo lo sube (dulce).
   void _brows(double tilt, [double lift = 0]) {
     for (final side in const [-1, 1]) {
-      final x = 500 + side * _ex, y = _ey - 205 + lift;
-      final brow = Path()
-        ..moveTo(x - side * 76, y + tilt)
-        ..quadraticBezierTo(x, y - 34, x + side * 76, y - tilt + 6)
-        ..quadraticBezierTo(x, y - 18, x - side * 76, y + tilt + 11)
-        ..close();
+      final x = 500 + side * _ex, y = _ey - (man ? 146 : 205) + lift * (man ? 0.8 : 1);
+      final brow = man
+          ? (Path()
+              ..moveTo(x - side * 104, y + tilt + 10)
+              ..quadraticBezierTo(x - side * 10, y - 26, x + side * 104, y - tilt - 6)
+              ..quadraticBezierTo(x + side * 10, y + 6, x - side * 100, y + tilt + 42)
+              ..close())
+          : (Path()
+              ..moveTo(x - side * 76, y + tilt)
+              ..quadraticBezierTo(x, y - 34, x + side * 76, y - tilt + 6)
+              ..quadraticBezierTo(x, y - 18, x - side * 76, y + tilt + 11)
+              ..close());
       if (dark) c.drawPath(brow, _stroke(const Color(0x52FFCEAA), 9));
       c
         ..drawPath(brow, _fill(ink))
@@ -323,6 +364,7 @@ class _Face {
   }
 
   void _blush(double a) {
+    if (man) return;
     const pink = Color(0xFFFF7882);
     for (final side in const [-1, 1]) {
       final x = 500.0 + side * 290;
@@ -348,12 +390,15 @@ class _Face {
     }
   }
 
-  void _smile(double w, double d, [double dx = 0, double tilt = 0]) => _line(
-    9,
-    Path()
-      ..moveTo(500 - w + dx, _my - 10 + tilt)
-      ..quadraticBezierTo(500 + dx, _my - 10 + d * 1.7, 500 + w + dx, _my - 10 - tilt),
-  );
+  void _smile(double w, double d, [double dx = 0, double tilt = 0]) {
+    final wide = man ? w * 1.3 : w;
+    _line(
+      man ? 11 : 9,
+      Path()
+        ..moveTo(500 - wide + dx, _my - 6 + tilt)
+        ..quadraticBezierTo(500 + dx, _my - 10 + d * (man ? 1.2 : 1.7), 500 + wide + dx, _my - 10 - tilt),
+    );
+  }
 
   void _openMouth(double w, double h) {
     final p = Path()

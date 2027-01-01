@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../adventure/foes.dart';
 import '../adventure/worlds.dart';
 import '../avatar/look.dart';
 import '../geom.dart';
@@ -25,6 +26,12 @@ class Pose {
 
   /// Para [gear].
   static const sword = 1, shield = 2, armor = 4, blessed = 8;
+
+  /// En los cuatro bits altos de [gear], en quién va montado: el puesto en [BossId.values] más uno; 0 = a pie.
+  BossId? get mount => switch (gear >> 4) {
+    0 => null,
+    final n => BossId.values[n - 1],
+  };
   bool has(int flag) => flags & flag != 0;
   WorldId? get world => place == 0 ? null : WorldId.values[place - 1];
 
@@ -63,6 +70,7 @@ class Pose {
     vy = r.f32().clamp(-60, 60);
     flags = r.u8();
     gear = r.u8();
+    if (gear >> 4 > BossId.values.length) throw const FormatException('montura desconocida');
     place = r.u8();
     if (place > WorldId.values.length) throw const FormatException('mundo desconocido');
   }

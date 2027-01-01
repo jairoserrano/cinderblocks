@@ -529,6 +529,355 @@ p.cyl(.30, .30, .04, (0, 1.55, -.29), '#ffe89a', n=14, rot=(90, 0, 0), shade=1)
 p.ext([(math.cos(a) * .17, math.sin(a) * .17) for a in [math.pi * (.3 + 1.4 * k / 10) for k in range(11)]] + [(math.cos(a) * .15 + .07, math.sin(a) * .13) for a in [math.pi * (1.6 - 1.2 * k / 8) for k in range(9)]], .05, (-2.6, 1.37, 1.70), '#ffe89a', bevel=.008, shade=1)
 p.done()
 
+# ---------------------------------------------------------------- la selva de verdad: árboles altísimos, lianas, helechos y ruinas
+BARK, BARK2, MOSS = '#6b4a38', '#8a6448', '#5f9a3a'
+
+
+def leaf(p, at, yaw, tilt, l, w, color, top, bend=.35, n=4, shade=.7):
+    """Hoja larga que sube y cae: una tira doblada con su nervio hundido, con cara y envés."""
+    bm = bmesh.new()
+    s, c = math.sin(yaw), math.cos(yaw)
+    for back in (False, True):
+        x, y, a, rows = 0, 0, tilt, []
+        for i in range(n + 1):
+            t = i / n
+            k = w * math.sin(math.pi * min(1, .12 + t * .88)) ** .8 if i < n else .01
+            rows.append([bm.verts.new((at[0] + s * x + c * k * q, at[1] + y + (0 if q else -.22 * k), at[2] + c * x - s * k * q)) for q in (-1, 0, 1)])
+            x += math.cos(a) * l / n
+            y += math.sin(a) * l / n
+            a -= bend * (1 + t)
+        for u, v in zip(rows, rows[1:]):
+            for q in (0, 1):
+                f = (u[q], u[q + 1], v[q + 1], v[q])
+                bm.faces.new(f[::-1] if back else f)
+    p.add(bm, color, (0, 0, 0), shade=shade, top=top)
+
+
+def vine(p, x, y, z, l, r=.045, color='#4f8a36', leaves=3):
+    tube(p, [(x, y, z, r), (x + .10, y - l * .4, z + .06, r * .9), (x - .05, y - l * .75, z, r * .8), (x + .04, y - l, z + .03, r * .5)], color, 4, shade=.8)
+    for i in range(leaves):
+        t = (i + .6) / leaves
+        p.ball(.16, (x + .07 * (-1) ** i, y - l * t, z), '#5fb040', (1, .4, .7), sub=1, rot=(30, i * 80, 0), top='#9fdc5c')
+
+
+def crown(p, at, r, seed, dark='#2f7a34', light='#86cf4a', n=6, flat=.46):
+    """Copa ancha y plana, hecha de varias nubes de hojas."""
+    p.ball(r * .72, at, dark, (1.1, flat, 1.1), sub=2, wob=.22, top=light, shade=.5)
+    for i in range(n):
+        a = i * 2 * math.pi / n + seed
+        k = r * (.42 + .10 * math.sin(i * 2.3 + seed))
+        p.ball(k, (at[0] + math.sin(a) * r * .72, at[1] - r * .10 + .16 * r * math.sin(i * 1.7 + seed), at[2] + math.cos(a) * r * .72), mix(dark, '#3f9440', .5 * (i % 2)), (1.1, flat * 1.1, 1.1), sub=1, wob=.24, top=light, shade=.5)
+
+
+p = Prop('ceiba', angle=70)
+tube(p, [(0, -.4, 0, 2.5), (.05, 2.2, 0, 1.75), (-.1, 6, .1, 1.45), (.15, 11, -.1, 1.25), (0, 17, 0, 1.05), (0, 20.5, 0, .7)], BARK, 14, top=BARK2, shade=.55)
+for i in range(9):                       # raíces como tablas
+    a = i * 2 * math.pi / 9 + .15 * math.sin(i * 3)
+    s, c, l = math.sin(a), math.cos(a), 3.5 + .8 * math.sin(i * 2.1)
+    tube(p, [(s * 1.0, 4.4 + (i % 3) * .7, c * 1.0, .42), (s * 1.9, 2.0, c * 1.9, .46), (s * 2.7, .75, c * 2.7, .40), (s * l, -.15, c * l, .26)], BARK, 6, top=BARK2, shade=.55)
+for i in range(4):                       # musgo y hongos en el tronco
+    a = i * 1.7 + .4
+    p.ball(.75, (math.sin(a) * 1.55, 2.6 + i * 1.9, math.cos(a) * 1.55), MOSS, (1, .5, .55), sub=1, wob=.2, rot=(0, math.degrees(a), 0), top='#9ccf58')
+for i, (y, r, a) in enumerate(((12.5, 3.4, .4), (14.2, 3.8, 2.3), (15.6, 3.6, 4.3), (17.6, 3.2, 1.3), (18.4, 3.4, 3.4), (18.2, 3.0, 5.4))):
+    s, c, d = math.sin(a), math.cos(a), 4.4 - i * .12
+    tube(p, [(0, y - 2.4, 0, .50), (s * d * .55, y - .9, c * d * .55, .34), (s * d, y, c * d, .18)], BARK, 6, top=BARK2, shade=.6)
+    crown(p, (s * d, y + .5, c * d), r, i * 1.3)
+    for k in range(2):
+        b = a + (k - .5) * .9
+        vine(p, math.sin(b) * (d + r * .55), y + .1, math.cos(b) * (d + r * .55), 5.5 + (i * 3 + k * 5) % 4, .07, leaves=5)
+crown(p, (0, 21.2, 0), 4.6, .5, n=8)
+p.done()
+
+for name, h, r, bow in (('arbol_selva_a', 6.6, 2.5, .5), ('arbol_selva_b', 5.0, 2.0, -.4)):
+    p = Prop(name, angle=70)
+    tube(p, [(0, -.3, 0, .46), (bow * .3, h * .33, .06, .27), (bow * .1, h * .7, -.05, .22), (bow * .5, h, 0, .15)], BARK, 7, top=BARK2, shade=.55)
+    for i in range(5):
+        a = i * 2 * math.pi / 5 + .3
+        tube(p, [(math.sin(a) * .12, 1.15, math.cos(a) * .12, .16), (math.sin(a) * .50, .42, math.cos(a) * .50, .15), (math.sin(a) * 1.0, -.15, math.cos(a) * 1.0, .09)], BARK, 4, top=BARK2, shade=.55)
+    crown(p, (bow * .5, h + .2, 0), r, h, n=5)
+    crown(p, (bow * .5 - .9, h - 1.2, .8), r * .55, h + 1, n=3)
+    for i in range(3):
+        a = i * 2.2 + h
+        vine(p, bow * .5 + math.sin(a) * r * .72, h - .1, math.cos(a) * r * .72, h * (.42 + .13 * i), leaves=3)
+    p.done()
+
+p = Prop('palma_selva', angle=70)
+tube(p, [(0, -.2, 0, .26), (.18, 1.4, 0, .17), (.10, 3.0, .08, .15), (-.10, 4.3, .10, .13)], '#8a6a48', 7, top='#a98a5c', shade=.6)
+for i in range(9):
+    leaf(p, (-.10, 4.25, .10), i * 2 * math.pi / 9, .85 - .5 * (i % 2), 2.3, .34, '#2f8a3a', '#8fd84e', bend=.42, n=5)
+for i in range(3):
+    p.ball(.17, (-.1 + .2 * math.sin(i * 2.1), 4.05, .1 + .2 * math.cos(i * 2.1)), '#c9803a', sub=1)
+p.done()
+
+p = Prop('helecho', angle=80)
+for i in range(9):
+    leaf(p, (0, 0, 0), i * 2 * math.pi / 9 + .2 * (i % 2), 1.15 - .32 * (i % 3), 1.05 + .15 * (i % 2), .17, '#2c7a34', '#8fdc55', bend=.40, n=4)
+p.done()
+
+p = Prop('monstera', angle=80)
+for i in range(7):
+    a, l = i * 2 * math.pi / 7 + .4 * (i % 2), .75 + .35 * (i % 3)
+    s, c = math.sin(a), math.cos(a)
+    tube(p, [(0, -.05, 0, .045), (s * .25, l * .8, c * .25, .04), (s * .5, l * 1.15, c * .5, .03)], '#3f8a3c', 4)
+    leaf(p, (s * .45, l * 1.12, c * .45), a, .25, 1.15, .52, '#1f6e3a', '#5fc04c', bend=.30, n=4)
+p.done()
+
+p = Prop('bambu', angle=50)
+for i in range(5):
+    a, d, h = i * 2.4, .16 + .14 * i, 3.4 + 1.5 * math.sin(i * 1.9)
+    x, z, lx = math.sin(a) * d, math.cos(a) * d, math.sin(a) * .28
+    tube(p, [(x, -.1, z, .085), (x + lx * .4, h * .5, z, .08), (x + lx, h, z + .1, .045)], '#7fae3e', 6, top='#c5dc6a', shade=.7)
+    for k in range(1, 4):
+        t = k / 4
+        p.cyl(.10, .10, .05, (x + lx * t * .85, h * t, z + .1 * t), '#5a8a32', n=5)
+    for k in range(3):
+        leaf(p, (x + lx, h * (.72 + .13 * k), z + .08), a + k * 2.2, .5, .85, .10, '#3f9a3c', '#a5e060', bend=.35, n=3)
+p.done()
+
+p = Prop('tronco_caido', angle=60)
+tube(p, [(-1.9, .36, 0, .46), (-.6, .40, .10, .42), (.8, .36, -.05, .38), (1.9, .32, .05, .34)], BARK, 9, top=BARK2, shade=.55)
+for x in (-1.93, 1.93):
+    p.cyl(.26, .26, .05, (x, .34, 0), '#c49a6a', n=9, rot=(0, 0, 90))
+for x, z, r in ((-1.1, .1, .5), (.1, -.1, .58), (1.0, .05, .44)):
+    p.ball(r, (x, .62, z), MOSS, (1, .38, .75), sub=1, wob=.25, top='#a5d85c')
+for x, z, k in ((-.5, .40, .16), (-.25, .44, .12), (1.3, .36, .15)):
+    p.cyl(.05, .04, .22, (x, .5, z), '#f3e2d0', n=5)
+    p.ball(k, (x, .74, z), '#ff8a4a', (1, .55, 1), sub=1, cut=-.02, top='#ffd08a')
+p.done()
+
+OLD, OLD2 = '#8a8f7c', '#b4b89c'
+p = Prop('ruina', angle=40)
+for i, (w, y, dx) in enumerate(((1.25, 0, 0), (1.05, .62, .05), (1.0, 1.24, -.05), (.96, 1.86, .06))):
+    p.box((w, .60, w), (dx, y, 0), OLD, bevel=.08, rot=(0, i * 9, 0), shade=.6, top=OLD2)
+p.box((.9, .5, .7), (.95, -.08, .7), OLD, bevel=.09, rot=(8, 34, 14), shade=.6, top=OLD2)
+p.box((.5, .4, .5), (-.9, -.05, .5), OLD, bevel=.08, rot=(0, 20, 0), shade=.6, top=OLD2)
+p.ball(.62, (0, 2.46, 0), MOSS, (1, .28, 1), sub=1, wob=.25, top='#a5d85c')
+vine(p, .55, 2.4, .3, 1.7, .04)
+vine(p, -.40, 2.4, .5, 1.2, .04)
+p.done()
+
+
+def mono_piedra(p, y, k, z=0):
+    """Cara de mono tallada en piedra, que mira a +z."""
+    p.box((1.5 * k, 1.25 * k, 1.2 * k), (0, y, z), OLD, bevel=.2 * k, seg=2, shade=.6, top=OLD2)
+    p.box((1.55 * k, .28 * k, .34 * k), (0, y + .84 * k, z + .56 * k), OLD, bevel=.08 * k, shade=.6, top=OLD2)
+    p.ball(.52 * k, (0, y + .34 * k, z + .55 * k), OLD, (1.15, .78, .8), sub=2, shade=.6, top=OLD2)
+    p.box((.78 * k, .20 * k, .2 * k), (0, y + .16 * k, z + .90 * k), '#2c2a30', bevel=.03 * k)
+    for x in (-.27, .27):
+        p.cyl(.075 * k, .012 * k, .26 * k, (x * k, y + .10 * k, z + .99 * k), '#efe6cf', n=5)
+        p.cyl(.012 * k, .06 * k, .17 * k, (x * .5 * k, y + .17 * k, z + .99 * k), '#efe6cf', n=5)
+    for x in (-1, 1):
+        p.ball(.30 * k, (x * .82 * k, y + .68 * k, z), OLD, (.45, 1, 1), sub=1, shade=.6, top=OLD2)
+
+
+p = Prop('totem', angle=45)
+p.box((1.3, .35, 1.3), (0, -.1, 0), OLD, bevel=.08, shade=.6, top=OLD2)
+mono_piedra(p, .2, .85)
+mono_piedra(p, 1.3, .75)
+p.ball(.55, (0, 2.28, 0), MOSS, (1.1, .28, 1), sub=1, wob=.25, top='#a5d85c')
+vine(p, .5, 2.2, -.2, 1.6, .04)
+p.done()
+p = Prop('totem_luz', angle=30)
+for y, k in ((.2, .85), (1.3, .75)):
+    for x in (-.32, .32):
+        p.ball(.105 * k, (x * k, y + .72 * k, .66 * k), '#ffb52e', (1.3, .8, .6), sub=1, shade=1, top='#fff0a0')
+p.done()
+
+p = Prop('trono_mono', angle=45)          # el templo del rey mono; su frente mira a la arena
+for i, (w, d) in enumerate(((9.4, 6.2), (7.8, 5.0), (6.2, 3.8))):
+    p.box((w, .62, d), (0, i * .6 - .1, -.5 * i), OLD, bevel=.09, shade=.6, top=OLD2)
+for i in range(6):
+    p.box((2.4, .30 * (i + 1), .42), (0, -.05, 3.55 - i * .42), OLD2, bevel=.04, shade=.65, top='#ccceb4')
+for x in (-3.6, 3.6):
+    for i in range(6):
+        p.box((.92, .62, .92), (x + .05 * (-1) ** i, .5 + i * .62, -1.0), OLD, bevel=.08, rot=(0, i * 7, 0), shade=.6, top=OLD2)
+    p.ball(.55, (x, 4.3, -1.0), MOSS, (1.1, .4, 1.1), sub=1, wob=.25, top='#a5d85c')
+    vine(p, x + .45, 4.1, -.6, 2.6, .05, leaves=4)
+p.box((8.6, .7, 1.2), (0, 4.2, -1.0), OLD, bevel=.1, shade=.6, top=OLD2)
+mono_piedra(p, 4.5, 2.1, -1.0)
+p.box((3.0, 3.0, .7), (0, 1.6, -2.0), OLD, bevel=.12, shade=.55, top=OLD2)
+p.box((2.6, .7, 1.6), (0, 1.6, -1.2), OLD, bevel=.1, shade=.6, top=OLD2)
+for i in range(5):
+    vine(p, -3.2 + i * 1.6, 4.3, -.35, 1.2 + (i * 7 % 4) * .35, .05, leaves=3)
+for x in (-2.6, 2.6):
+    p.cyl(.34, .55, .8, (x, .5, 1.5), '#5b5a66', n=8, bevel=.05)
+p.done()
+p = Prop('trono_mono_luz', angle=60)
+for x in (-.67, .67):
+    p.ball(.24, (x, 4.5 + .72 * 2.1, -1.0 + .66 * 2.1), '#ffb52e', (1.3, .8, .6), sub=2, shade=1, top='#fff0a0')
+for x in (-2.6, 2.6):
+    tube(p, [(x, 1.2, 1.5, .34), (x + .05, 1.6, 1.5, .40), (x - .05, 2.1, 1.5, .22), (x + .1, 2.7, 1.5, .02)], '#ff8a2e', 7, top='#fff0a0', shade=1)
+p.done()
+
+# ---------------------------------------------------------------- arenas de los jefes: abiertas por delante y por detrás
+SPOTS = (50, 90, 130, -50, -90, -130)
+p = Prop('arena_coral', angle=60)         # costillas de un pez que ya no está
+for k, d in enumerate(SPOTS):
+    a = R(d)
+    s, c = math.sin(a), math.cos(a)
+    tube(p, [(s * 9.6, -.4, c * 9.6, .50), (s * 10.0, 2.2, c * 10.0, .42), (s * 8.9, 4.3, c * 8.9, .30), (s * 6.9, 5.4, c * 6.9, .06)], '#e8dcc4', 7, top='#fffaf0', shade=.6)
+    p.ball(.75, (s * 9.6, .0, c * 9.6), ['#ff6f95', '#a98bff', '#38cfc4'][k % 3], (1, .7, 1), sub=1, wob=.3, shade=.6, top='#ffd3de')
+p.done()
+p = Prop('arena_brasa', angle=40)
+p.cyl(8.6, 8.8, .10, (0, -.05, 0), '#4a3346', n=28, bevel=.03, top='#5c4056')
+for k, d in enumerate(SPOTS):
+    a = R(d)
+    s, c = math.sin(a), math.cos(a)
+    for q, (h, r, o) in enumerate(((3.6, .62, 0), (2.2, .48, .16), (1.7, .42, -.15))):
+        s2, c2 = math.sin(a + o), math.cos(a + o)
+        p.cyl(r, .02, h, (s2 * 9.6, -.3, c2 * 9.6), '#2e2238', n=5, rot=(-16 * c2, 0, 16 * s2), shade=.7, top='#7a4c68')
+p.done()
+p = Prop('arena_brasa_luz', angle=40)     # grietas al rojo
+for i in range(7):
+    a = i * 2 * math.pi / 7 + .2
+    pts = [(math.sin(a + .16 * math.sin(k * 2.3 + i)) * (1.2 + k * 1.35), .075, math.cos(a + .16 * math.sin(k * 2.3 + i)) * (1.2 + k * 1.35), .10 - .012 * k) for k in range(6)]
+    tube(p, pts, '#ff6a1e', 4, top='#ffd257', shade=1)
+p.done()
+p = Prop('arena_hielo', angle=25)
+for k, d in enumerate(SPOTS):
+    a = R(d)
+    for q, (h, r, o, t) in enumerate(((4.2, .75, 0, 10), (2.6, .52, .17, 22), (1.9, .45, -.16, 26))):
+        s2, c2 = math.sin(a + o), math.cos(a + o)
+        p.cyl(r, r * .8, h * .6, (s2 * 10, -.4, c2 * 10), '#8fc4ee', n=6, rot=(t * c2, 0, -t * s2), shade=.7, top='#d9f2ff')
+        x, y, z = s2 * (10 + h * .6 * math.sin(R(t))), -.4 + h * .6 * math.cos(R(t)), c2 * (10 + h * .6 * math.sin(R(t)))
+        p.cyl(r * .8, .02, h * .5, (x, y, z), '#c6e8ff', n=6, rot=(t * c2, 0, -t * s2), shade=.9, top='#ffffff')
+p.done()
+
+# ---------------------------------------------------------------- la cueva de la bruja: por fuera, una cara; por dentro, su casa
+ROCK, ROCK2, DARK = '#3b3350', '#66598a', '#1e1828'
+MW, MH = .36, 5.4                          # medio ángulo y alto de la boca
+
+
+def shell(p, r, h, color, top, inward, seed, wob, shade):
+    bm = bmesh.new()
+    n, m, rows = 44, 11, []
+    for j in range(m + 1):
+        t = j / m * math.pi / 2
+        row = []
+        for i in range(n):
+            a = (i + .5) * 2 * math.pi / n - math.pi
+            k = r * math.cos(t) ** .72 if j < m else 0
+            q = 1 + wob * noise.noise(Vector((math.sin(a) * 2.1, j * .55, math.cos(a) * 2.1 + seed)))
+            row.append(bm.verts.new((math.sin(a) * k * q, -.4 + (h + .4) * math.sin(t) * (1 + (q - 1) * .5), math.cos(a) * k * q)))
+        rows.append(row)
+    for j in range(m):
+        for i in range(n):
+            a = (i + 1) * 2 * math.pi / n - math.pi
+            if abs(a) < MW and rows[j][i].co.y < MH - .9:
+                continue
+            f = (rows[j][i], rows[j][(i + 1) % n], rows[j + 1][(i + 1) % n], rows[j + 1][i])
+            bm.faces.new(f[::-1] if inward else f)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.001)
+    p.add(bm, color, (0, 0, 0), shade=shade, top=top)
+
+
+p = Prop('guarida', angle=48)
+shell(p, 16, 13.5, ROCK, ROCK2, False, 1, .20, .5)
+for k in range(13):                        # el marco de la boca
+    t = math.pi * k / 12
+    x, y = math.cos(t) * 5.3, max(.2, math.sin(t) * (MH + .2))
+    for z, r in ((14.6, 1.35), (13.0, 1.15)):
+        p.ball(r + .16 * math.sin(k * 2.1), (x, y, z - .10 * abs(x)), mix(ROCK, ROCK2, .3 * (k % 3)), sub=2, wob=.22, shade=.55, top=ROCK2)
+for x in (-5.3, 5.3):
+    for y, z, q in ((4.9, 14.4, 1.35), (4.7, 12.6, 1.3), (5.6, 13.4, 1.2)):
+        p.ball(q, (x, y, z), ROCK, sub=2, wob=.22, shade=.55, top=ROCK2)
+for i, (x, l) in enumerate(((-3.6, 1.5), (-2.5, 2.2), (-1.3, 1.5), (-.2, 1.9), (1.0, 1.45), (2.2, 2.3), (3.4, 1.6))):   # colmillos de piedra
+    p.cyl(.03, .48, l, (x, 5.35 - l - .05 * x * x, 14.8), '#d8cbb0', n=6, shade=.75, top='#8a7c86')
+for x, l in ((-4.0, 1.7), (-3.2, 1.0), (4.1, 1.8), (3.2, 1.0)):
+    p.cyl(.45, .03, l, (x, -.1, 15.0), '#a89a98', n=6, shade=.7, top='#efe4c8')
+for x in (-1, 1):                          # cuencas y cejas
+    p.ball(1.75, (x * 4.0, 8.3, 11.7), DARK, (1.15, .72, .7), sub=2, rot=(0, x * 18, x * 20), shade=.8)
+    p.ball(1.5, (x * 4.2, 9.75, 11.7), ROCK, (1.75, .55, .9), sub=2, wob=.2, rot=(0, x * 18, x * 24), shade=.6, top=ROCK2)
+p.ball(1.3, (0, 7.2, 13.5), ROCK, (.8, 1.2, .9), sub=2, wob=.2, shade=.6, top=ROCK2)
+for i in range(11):                        # cuernos de roca y árboles secos encima
+    a, y = i * 2 * math.pi / 11 + .5, 9.8 + 2.2 * math.sin(i * 1.7)
+    if abs((a + math.pi) % (2 * math.pi) - math.pi) < .5: continue
+    k = 16 * math.cos(math.asin(min(.98, y / 13.5))) ** .72 * .95
+    p.cyl(.75, .03, 2.6 + 1.3 * (i % 3), (math.sin(a) * k, y - .8, math.cos(a) * k), ROCK, n=5, rot=(26 * math.cos(a), 0, -26 * math.sin(a)), shade=.6, top=ROCK2)
+for x, z, h in ((-6.5, 6.2, 5.0), (7.0, 4.5, 4.2), (0, -5.5, 5.6)):
+    y = 10.0
+    tube(p, [(x, y - 1.5, z, .38), (x + .3, y + h * .4, z, .24), (x - .2, y + h * .75, z, .14), (x + .4, y + h, z, .03)], '#2c2433', 6, shade=.8)
+    for b in range(4):
+        a, q = b * 1.7 + x, y + h * (.35 + .13 * b)
+        tube(p, [(x + .1, q, z, .12), (x + math.sin(a) * 1.0, q + .5, z + math.cos(a) * 1.0, .07), (x + math.sin(a) * 1.7, q + .4, z + math.cos(a) * 1.7, .02)], '#2c2433', 4, shade=.8)
+p.done()
+
+p = Prop('guarida_dentro', angle=48)       # lleva algo de luz propia: ahí no llega el sol
+shell(p, 12.6, 10.6, '#4a3a68', '#2a2140', True, 5, .10, .62)
+p.cyl(12.9, 12.9, .06, (0, -.02, 0), '#4c4068', n=36, shade=1, top='#5a4c78')
+for i in range(46):                        # losas viejas, cada una de un tono
+    a, d = i * 2.39996, 1.75 * math.sqrt(i + .6)
+    p.cyl(.98, .92, .03, (math.sin(a) * d, .005, math.cos(a) * d), ['#655688', '#54466f', '#5f4f80', '#4d4168'][i * 7 % 4], n=6, rot=(0, i * 23, 0), shade=1, top=['#6e5e94', '#5c4d7a', '#675789', '#564972'][i * 7 % 4])
+for i in range(26):                        # estalactitas dentro
+    a, d = i * 2.4, 3.0 + (i * 37 % 80) / 10
+    y, l = 10.6 * math.sqrt(max(.02, 1 - (d / 12.8) ** 2)) + .2, .8 + (i * 29 % 17) / 10
+    p.cyl(.02, .18 + .10 * (i % 3), l, (math.sin(a) * d, y - l, math.cos(a) * d), '#5a4c74', n=5, shade=1.1, top='#42365a')
+for d, r, h in ((62, 11.2, 2.4), (100, 11.4, 1.7), (-70, 11.2, 2.0), (-112, 11.3, 2.7), (150, 11.0, 1.6), (-148, 11.0, 2.0)):
+    a = R(d)
+    for o, q in ((0, 1), (.09, .6), (-.10, .5)):
+        p.cyl(.55 * q + .1, .03, h * q, (math.sin(a + o) * r, -.05, math.cos(a + o) * r), '#5a4c74', n=6, shade=.7, top='#8a78a8')
+# su rincón, al fondo (-z): caldero, estantes con frascos, jaulas y telarañas
+p.cyl(1.9, 1.6, .5, (0, -.05, -8.6), '#5a4c74', n=10, bevel=.1, top='#7a6a96')
+p.ball(1.35, (0, 1.35, -8.6), '#2c2838', (1, .86, 1), sub=3, cut=-1.0, shade=.7, top='#5a5474')
+tube(p, [(math.cos(a) * 1.12, 2.05, -8.6 + math.sin(a) * 1.12, .15) for a in [k * 2 * math.pi / 20 for k in range(21)]], '#4a4460', 6)
+for s in (-1, 1):
+    for y in (1.2, 2.6, 4.0):
+        p.box((3.4, .14, .7), (s * 5.4, y, -9.6), '#5b4234', bevel=.03, rot=(0, s * -28, 0))
+        for i in range(5):
+            u = -1.35 + i * .66
+            x, z = s * 5.4 + math.cos(R(s * -28)) * u, -9.6 - math.sin(R(s * -28)) * u
+            c = ['#7a9a4a', '#8a4a9a', '#4a8a9a', '#a07040', '#9a3a4a'][(i + int(y) + (s > 0)) % 5]
+            p.cyl(.17, .14, .42 + .12 * (i % 3), (x, y + .13, z), c, n=8, bevel=.03, shade=.7, top='#d8d0c0')
+for x, z, l in ((-6.6, -3.6, 4.4), (6.9, -2.4, 3.8), (-5.0, 5.0, 5.0)):      # jaulas vacías
+    tube(p, [(x, 9.0, z, .035), (x, l + 1.5, z, .035)], '#1e1a26', 4)
+    p.cyl(.75, .75, .10, (x, l, z), '#1e1a26', n=10)
+    p.cyl(.70, .10, .5, (x, l + 1.1, z), '#1e1a26', n=10)
+    for i in range(8):
+        a = i * math.pi / 4
+        p.cyl(.03, .03, 1.1, (x + math.sin(a) * .68, l, z + math.cos(a) * .68), '#3a3448', n=4)
+for x, z, y, k in ((-7.6, 6.6, 5.6, 1), (7.9, 6.2, 5.2, -1)):
+    for i in range(6):
+        a = R(200 + i * 28)
+        tube(p, [(x, y, z, .02), (x + math.cos(a) * 2.6 * k, y + math.sin(a) * 2.2, z - .3, .015)], '#cfc8dc', 3, shade=1)
+    for q in (.8, 1.5, 2.2):
+        tube(p, [(x + math.cos(R(200 + i * 28)) * q * k * (1 - .06 * (i % 2)), y + math.sin(R(200 + i * 28)) * q * .85, z - .3 * q / 2.6, .014) for i in range(6)], '#cfc8dc', 3, shade=1)
+p.done()
+
+p = Prop('guarida_luz', angle=40)
+for x in (-1, 1):                          # los ojos de la cueva
+    p.ball(1.0, (x * 4.0, 8.15, 13.0), '#8cff5a', (1.15, .5, .42), sub=2, rot=(0, x * 18, x * 20), shade=1, top='#e6ffb0')
+p.cyl(1.05, 1.05, .06, (0, 2.0, -8.6), '#5cff6a', n=18, shade=1, top='#d8ffb0')
+WEB = [i * 360 / 10 + 18 for i in range(10)]   # una telaraña de luz en el suelo: hilos y vueltas que cuelgan
+for d in WEB:
+    a = R(d)
+    tube(p, [(math.sin(a) * .5, .07, math.cos(a) * .5, .035), (math.sin(a) * 6.6, .07, math.cos(a) * 6.6, .06)], '#4be86a', 4, shade=1)
+for q, w in ((1.3, .035), (2.6, .045), (4.1, .05), (5.8, .07)):
+    pts = []
+    for d in WEB + [WEB[0] + 360]:
+        for o, k in ((0, 1), (12, .90), (24, .90)):
+            a = R(d + o)
+            pts.append((math.sin(a) * q * k, .07, math.cos(a) * q * k, w))
+    tube(p, pts[:-2], '#5cff6a', 4, shade=1)
+for i, d in enumerate(WEB):                # velas alrededor, sin tapar la entrada
+    if abs((d + 180) % 360 - 180) < 40: continue
+    x, z = math.sin(R(d)) * 7.2, math.cos(R(d)) * 7.2
+    p.cyl(.16, .14, .55 + .2 * (i % 3), (x, .02, z), '#e8dcc4', n=8, shade=1, top='#fff6dc')
+    p.ball(.12, (x, .75 + .2 * (i % 3), z), '#ffb52e', (1, 1.7, 1), sub=1, shade=1, top='#fff6c0')
+for d in (38, -38, 92, -92, 152, -152):    # antorchas de fuego verde por la pared
+    x, z = math.sin(R(d)) * 11.7, math.cos(R(d)) * 11.7
+    for q, (r, up) in enumerate(((.42, 0), (.30, .42), (.16, .82))):
+        p.ball(r, (x * (1 - .004 * q), 3.7 + up, z * (1 - .004 * q)), ['#3fdc5a', '#8cff5a', '#e6ffb0'][q], (1, 1.35, 1), sub=1, wob=.12, shade=1)
+for x, y, z, r in ((-.4, 2.25, -8.4, .22), (.3, 2.35, -8.8, .18), (.1, 2.8, -8.5, .13), (-.2, 3.2, -8.7, .09)):
+    p.ball(r, (x, y, z), '#a8ff8a', sub=1, shade=1)
+for d, r, k, c in ((55, 10.6, 1, '#7dff9a'), (75, 11.2, .7, '#b48cff'), (108, 10.8, 1.1, '#7dff9a'), (128, 10.5, .7, '#b48cff'), (-52, 10.7, .9, '#b48cff'), (-82, 11.2, 1.1, '#7dff9a'), (-100, 10.7, .7, '#b48cff'), (-130, 10.6, 1, '#7dff9a'), (35, 10.9, .8, '#b48cff'), (-36, 10.9, .8, '#7dff9a')):
+    x, z = math.sin(R(d)) * r, math.cos(R(d)) * r
+    p.cyl(.10 * k, .07 * k, .55 * k, (x, -.05, z), mix(c, '#ffffff', .5), n=6, shade=1)
+    p.ball(.36 * k, (x, .55 * k, z), c, (1, .62, 1), sub=1, cut=-.03, shade=1, top='#ffffff')
+for s in (-1, 1):                          # velas entre los frascos
+    for i in range(3):
+        p.cyl(.06, .02, .22, (s * (4.4 + i * .9), 4.62, -10.0 + i * .5), '#ffb52e', n=5, shade=1, top='#fff6c0')
+p.done()
+
 # ---------------------------------------------------------------- la muralla, el refugio y la batalla
 STONE, STONE2, MORTAR = '#c9c0e6', '#b3a7da', '#8d80ba'
 # ---------------------------------------------------------------- la tienda de Don Caracol: el frente (+z) es su cara
@@ -778,7 +1127,7 @@ p.ext(moon, .05, (-.1, .135, 0), '#ffe89a', rot=(-90, 0, 0), shade=1)
 p.ext(star_pts(.42), .05, (.95, .135, 0), '#ffe89a', rot=(-90, 0, 0), shade=1)
 for k, d in enumerate((48, 78, 108, 138, -48, -78, -108, -138)):   # abierto por delante, de donde viene Alba, y por detrás, para la cámara
     a = R(d)
-    h = 1.5 + (k * 37 % 5) * .22
+    h = .92 + (k * 37 % 5) * .07            # bajas: la cámara mira por encima durante la pelea
     p.box((.95, h, .62), (math.sin(a) * 6.3, -.12, math.cos(a) * 6.3), ['#9a8cf0', '#a99cf2', '#8c7ce0'][k % 3], bevel=.16, seg=2, rot=(0, math.degrees(a), 4 - k * 17 % 9), shade=.62, top='#d9d0ff')
     p.ext(star_pts(.20), .06, (math.sin(a) * 5.96, h * .62, math.cos(a) * 5.96), '#ffe89a', rot=(0, math.degrees(a) + 180, 0), shade=1)
 p.done()

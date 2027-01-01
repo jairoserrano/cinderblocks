@@ -143,7 +143,7 @@ class Ground {
       WorldId.selva: 0xE8CF9A,
       WorldId.cumbre: 0xD5E2F6,
       WorldId.luna: 0xC9BCF5,
-      WorldId.nido: 0x8A80AC,
+      WorldId.gruta: 0x6A6088,
     };
     final path = rgbOf(paths[def.id]!), ice = rgbOf(0x9FE4FF);
     final deep = def.y == 0 ? 3.0 : 12.0;

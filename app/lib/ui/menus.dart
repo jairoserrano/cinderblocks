@@ -18,10 +18,11 @@ class PausePanel extends StatelessWidget {
     required this.onRename,
     required this.onKittens,
     required this.onTravel,
+    required this.onMounts,
     required this.onTogether,
     super.key,
   });
-  final VoidCallback onClose, onQuests, onRename, onKittens, onTravel, onTogether;
+  final VoidCallback onClose, onQuests, onRename, onKittens, onTravel, onMounts, onTogether;
 
   @override
   Widget build(BuildContext context) {
@@ -60,6 +61,7 @@ class PausePanel extends StatelessWidget {
                 if (a.canPlayTogether) item(Icons.groups_rounded, 'Jugar juntos', onTogether),
                 // Aparecen con la aventura.
                 if (ui.hud.album.value.isNotEmpty) ...[item(Icons.pets_rounded, 'Gatitos', onKittens), item(Icons.public_rounded, 'Viajar', onTravel)],
+                if (ui.hud.mounts.value.isNotEmpty) item(Icons.cruelty_free_rounded, 'Monturas', onMounts),
                 if (ui.hud.gear.value.any)
                   ValueListenableBuilder(
                     valueListenable: ui.hud.gear,

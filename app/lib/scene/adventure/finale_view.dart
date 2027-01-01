@@ -7,14 +7,12 @@ import '../batch.dart';
 import '../color.dart';
 import '../discs.dart';
 import '../materials.dart';
-import '../quality.dart';
 import '../world/confetti.dart';
 import 'adventure_models.dart';
-import 'viper_view.dart';
 
-/// Lo del final y lo de después: la víbora, los aros que atrapan, el vuelo con Tizón, la lluvia de estrellas y el hielo de Copo.
+/// Lo del final y lo de después: los aros que atrapan, el vuelo con Tizón, la lluvia de estrellas y el hielo de Copo.
 class FinaleView {
-  FinaleView(this._adventure, this._models, this._materials, Quality quality) : _viper = ViperView(_adventure, _models, _materials, quality) {
+  FinaleView(this._adventure, this._models, this._materials) {
     _cage = Batch('aros', _models.prop('aros'), _materials.matte(glow: 1), shadows: false)
       ..add(0, -50, 0)
       ..add(0, -50, 0);
@@ -22,13 +20,12 @@ class FinaleView {
     for (final _ in _adventure.floes) {
       _ice.add(0, -50, 0);
     }
-    node.addAll([_viper.node, _cage.node, _ice.node]);
+    node.addAll([_cage.node, _ice.node]);
   }
 
   final Adventure _adventure;
   final AdventureModels _models;
   final Materials _materials;
-  final ViperView _viper;
   final node = Node(name: 'final');
   late final Batch _cage, _ice;
 
@@ -40,7 +37,6 @@ class FinaleView {
   static final _gold = linear('#ffe27a'), _white = linear('#fff6d0'), _shade = linear('#6a4fd0');
 
   void update(double dt, double time) {
-    _viper.update(time);
     final a = _adventure;
     final who = _held();
     if (who == null) {
@@ -68,17 +64,18 @@ class FinaleView {
     _things(time);
   }
 
-  /// Quién va dentro de los aros. Al salir de su sitio se rompen, salvo cuando la víbora se los lleva.
+  /// Quién va dentro de los aros. Al salir de su sitio se rompen, salvo cuando la bruja se los lleva.
   Person? _held() {
     final a = _adventure;
+    if (a.acting == StoryScene.rapto) return a.actingShot == 2 ? a.stella : null;
     if (a.acting == StoryScene.cambio) return a.actingShot > 0 ? a.twin : null;
     if (a.caged case (final who, final at) when who.visible && (who.pos.y - at.y).abs() < 1 && at.flatDistance(who.pos.x, who.pos.z) < 1) return who;
     return null;
   }
 
-  /// Lo que las escenas nombran y se tiene que ver: las notas de la nana, los tesoros de Tizón y el Espejo de Hielo.
+  /// Lo que las escenas nombran y se tiene que ver: las notas de la nana, los juguetes de la bruja y el Espejo de Hielo.
   void _things(double time) {
-    final a = _adventure, s = a.acting, n = a.nest;
+    final a = _adventure, s = a.acting, n = a.cave;
     final sing = s == StoryScene.nana, h = sing ? a.heroSpot(StoryScene.nana)! : n;
     for (var i = 0; i < 3; i++) {
       final u = (time * 0.28 + i / 3) % 1, turn = i * 2.1 + time * 0.9;
@@ -92,15 +89,18 @@ class FinaleView {
         size: 0.9 * math.sin(u * math.pi),
       );
     }
-    final home = a.here?.def.id == WorldId.nido && (a.free || a.duel != null || s == StoryScene.tesoros || s == StoryScene.espejo);
-    _thing('osito', home, n.x - 1.6, n.y + 0.1, n.z + 3, yaw: 0.4);
-    _thing('mantita', home, n.x, n.y + 0.08, n.z + 3.4, yaw: 0.2, size: 1.3);
-    _thing('cascabel', home, n.x + 1.5, n.y + 0.1, n.z + 3, yaw: -0.3);
-    // Delante de quien juega, plantándole cara a la víbora.
+    // Hasta que se le devuelven, van en la mochila; luego, junto al caldero.
+    final given = a.beast(BossId.malva).friend,
+        home = a.here?.def.id == WorldId.gruta && (given || a.duel != null || s == StoryScene.bruja && a.actingShot > 0);
+    final far = given ? 6.4 : 1.4, side = given ? 3.4 : 0.0;
+    _thing('osito', home, n.x + side - 1.1, n.y + 0.1, n.z + far, yaw: math.pi + 0.4);
+    _thing('mantita', home, n.x + side, n.y + 0.08, n.z + far + 0.3, yaw: math.pi + 0.2, size: 1.2);
+    _thing('cascabel', home, n.x + side + 1.1, n.y + 0.1, n.z + far, yaw: math.pi - 0.3);
+    // Delante de quien juega, plantándole cara a la bruja.
     final mirror = s == StoryScene.espejo && a.actingShot < 2, y = n.y + 0.25 + math.sin(time * 2) * 0.03;
-    _thing('espejo_mango', mirror, n.x, y, n.z + 4.5, yaw: math.pi, size: 1.25);
-    _thing('espejo_marco', mirror, n.x, y + 0.86, n.z + 4.5, yaw: math.pi, size: 1.25);
-    _thing('espejo_cristal', mirror, n.x, y + 0.86, n.z + 4.5, yaw: math.pi, size: 1.25);
+    _thing('espejo_mango', mirror, n.x, y, n.z - 2.3, size: 1.25);
+    _thing('espejo_marco', mirror, n.x, y + 0.86, n.z - 2.3, size: 1.25);
+    _thing('espejo_cristal', mirror, n.x, y + 0.86, n.z - 2.3, size: 1.25);
   }
 
   static const _notes = ['nota_a', 'nota_b', 'nota_c'];

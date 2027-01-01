@@ -5,6 +5,7 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:cinderblocks_core/cinderblocks_core.dart';
 
+import '../adventure/creature_view.dart';
 import '../adventure/gear_view.dart';
 import '../avatar/avatar_models.dart';
 import '../avatar/avatar_view.dart';
@@ -22,12 +23,18 @@ class _Mate {
   AvatarLook? worn;
   Label? name;
   GearView? gear;
+
+  /// En quién va montado.
+  BossId? riding;
+  final beast = Flyer();
+  final back = Pos(), was = Pos();
+  CreatureView? mount;
   double top = 2.4;
 }
 
 /// Dibuja a quienes juegan en la misma isla: su personaje, su nombre y, si está en un menú, unos puntos suspensivos.
 class PeersView extends Visual {
-  PeersView(this._peers, this._models, this._materials, this._quality, this._facing, this._shadows, this._firstShadow, this._gearFor)
+  PeersView(this._peers, this._models, this._materials, this._quality, this._facing, this._shadows, this._firstShadow, this._gearFor, this._mountFor)
     : _shown = List.filled(_peers.slots.length, null);
 
   final Peers _peers;
@@ -43,6 +50,7 @@ class PeersView extends Visual {
 
   /// Hace el equipo de la aventura para un personaje; solo se pide si lo lleva.
   final GearView Function(AvatarView) _gearFor;
+  final CreatureView Function(BossId, Flyer) _mountFor;
   double _time = 0;
   @override
   final Node node = Node(name: 'amistades');
@@ -64,6 +72,7 @@ class PeersView extends Visual {
     final old = _shown[i];
     if (old != null) {
       node.remove(old.view.node);
+      _saddle(old, null);
       old.name?.node.detach();
       _shadows?.hide(_firstShadow + i);
       if (i < _busy.length) _busy[i].node.visible = false;
@@ -127,12 +136,47 @@ class PeersView extends Visual {
       a.slash();
       p.slash = false;
     }
+    _ride(m, n, near, dt);
     if (!seen) return;
-    if (n.gear != 0) m.gear ??= _gearFor(m.view);
+    if (n.gear & 15 != 0) m.gear ??= _gearFor(m.view);
     m.gear?.update(_time, n.gear, hands: !n.has(Pose.building));
     a.setMotion(seated ? 0 : n.speed, grounded: seated || n.has(Pose.grounded), vy: seated ? 0 : n.vy, swimming: !seated && n.has(Pose.swimming));
     m.view
-      ..place(n.x, n.y, n.z, n.yaw)
+      ..place(m.back.x, m.back.y, m.back.z, n.yaw)
       ..update(dt);
+  }
+
+  void _saddle(_Mate m, BossId? id) {
+    if (m.riding == id) return;
+    m.riding = id;
+    m.mount?.nodes.forEach(node.remove);
+    m.mount = id == null ? null : _mountFor(id, m.beast);
+    node.addAll(m.mount?.nodes ?? const []);
+  }
+
+  /// Coloca la montura bajo quien va en ella; en las de suelo, quien monta sube a su lomo.
+  void _ride(_Mate m, Pose n, bool near, double dt) {
+    m.back.set(n.x, n.y, n.z);
+    _saddle(m, n.mount);
+    final mount = m.mount, id = m.riding;
+    if (mount == null || id == null) return;
+    final s = Foe.of(id).saddle, f = m.beast;
+    if (dt > 0) {
+      final dx = n.x - m.was.x, dz = n.z - m.was.z;
+      f.stride = damp(f.stride, math.min(20, math.sqrt(dx * dx + dz * dz) / dt), 6, dt);
+    }
+    m.was.set(n.x, n.y, n.z);
+    f
+      ..visible = near
+      ..rainbow = true
+      ..flap = s.fly ? 1 : 0
+      ..yaw = n.yaw
+      ..pos.set(n.x, n.y, n.z);
+    if (s.fly) {
+      f.pos.set(n.x - math.sin(n.yaw) * s.ahead, n.y - s.up, n.z - math.cos(n.yaw) * s.ahead);
+    } else {
+      seatOn(f, s, m.back);
+    }
+    mount.update(dt, _time);
   }
 }

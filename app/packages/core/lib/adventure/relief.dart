@@ -55,7 +55,7 @@ Relief reliefOf(WorldDef w) {
       final edge = _inside(x, z, r, 6);
       if (edge < 0) return null;
       final d = math.sqrt(x * x + z * z), trail = (x + 6 * math.sin(z * 0.13)).abs();
-      if (d < 7) return (2.5, Stuff.path);
+      if (d < 5) return (2.2, Stuff.earth);
       if ((x - 17) * (x - 17) + (z + 13) * (z + 13) < 34) return null;
       final h = 1 + 2.1 * _smooth(1, 14, edge) * math.max(0, 0.9 + _wob(x, z, 11));
       return trail < 2 ? (math.min(h, 2.4), Stuff.path) : (h, Stuff.earth);
@@ -80,28 +80,10 @@ Relief reliefOf(WorldDef w) {
       }
       return (math.max(0.5, h), Stuff.earth);
     },
-    WorldId.nido => (x, z) {
+    WorldId.gruta => (x, z) {
       final edge = _inside(x, z, r, 3);
       if (edge < 0) return null;
-      final d = math.sqrt(x * x + z * z);
-      if (d < 7) return (10, Stuff.path);
-      // Una sola rampa que da la vuelta a la montaña como una caracola.
-      if (d > r - 7.5) return (1.2, Stuff.path);
-      const turns = 1.2, start = 0.4;
-      final a = (math.atan2(x, z) - start) % (2 * math.pi);
-      var best = 0.0, gap = 1e9;
-      for (var k = 0; k < 3; k++) {
-        final t = (a / (2 * math.pi) + k) / turns;
-        if (t > 1.05) break;
-        final g = (d - lerpD(r - 9.5, 7, math.min(1, t))).abs();
-        if (g < gap) {
-          gap = g;
-          best = t;
-        }
-      }
-      return (1 + 9 * math.min(1, best), gap < 2.4 ? Stuff.path : Stuff.earth);
+      return (1, edge > 13 ? Stuff.path : Stuff.earth);
     },
   };
 }
-
-double lerpD(double a, double b, double t) => a + (b - a) * t;

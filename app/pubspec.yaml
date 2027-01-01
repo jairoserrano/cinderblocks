@@ -1,7 +1,7 @@
 name: cinderblocks
 description: "Cinderblocks: una isla de bloques para explorar, construir y decorar."
 publish_to: 'none'
-version: 0.8.0+10
+version: 0.10.0+12
 
 environment:
   sdk: ^3.14.4

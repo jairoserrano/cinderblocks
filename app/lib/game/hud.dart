@@ -33,6 +33,12 @@ class Waypoint {
 /// Un gatito en el álbum. [seen] = ya se le ha visto, aunque aún no sea amigo.
 typedef KittenCard = ({Kitten kitten, bool friend, bool seen, bool beside});
 
+/// Un jefe en el menú de monturas. [home] = dónde encontrarlo si aún no es amigo.
+typedef MountCard = ({BossId id, String name, String power, bool friend, String home, bool riding});
+
+/// Lo que se le quitó al jefe de un golpe, y dónde se ve (de -1 a 1, como un Alignment).
+typedef BlowView = ({int id, int amount, bool lucky, double x, double y});
+
 typedef Gear = ({bool sword, bool any, bool shown});
 
 /// Lo que se ve en la tienda: el saludo, los packs y el que se está probando.
@@ -80,6 +86,9 @@ class HudModel {
   /// Marcador de la batalla, o null.
   final battle = ValueNotifier<BattleHud?>(null);
 
+  /// Los últimos golpes dados.
+  final blows = ValueNotifier<List<BlowView>>(const []);
+
   /// Marcador del minijuego en marcha, o null.
   final game = ValueNotifier<GameHud?>(null);
 
@@ -92,6 +101,7 @@ class HudModel {
   /// Vacíos hasta que empieza la aventura.
   final album = ValueNotifier<List<KittenCard>>(const []);
   final trips = ValueNotifier<List<Trip>>(const []);
+  final mounts = ValueNotifier<List<MountCard>>(const []);
 
   /// Con quién se juega en la misma red.
   final together = ValueNotifier(const TogetherView());
@@ -201,6 +211,9 @@ abstract interface class GameActions {
 
   /// Quién acompaña; null = nadie.
   void pickKitten(KittenId? id);
+
+  /// Se sube en un jefe ya vencido.
+  void ride(BossId id);
 
   /// Va a un mundo ya visitado; null = al pueblo.
   void travel(WorldId? id);

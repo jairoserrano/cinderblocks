@@ -33,6 +33,29 @@ void main() => runViewer(() async {
       for (final b in backs.keys.skip(1)) marinera.copyWith(back: b, hair: 'hair_ponytail'),
     ],
     'caras': [for (final (i, f) in faces.keys.indexed) plain(i).copyWith(face: f)],
+    'chicos': [
+      for (final (i, f) in faces.keys.indexed)
+        plain(i).copyWith(
+          features: 'strong',
+          face: f,
+          hair: boyHairs[i % boyHairs.length],
+          bottom: i.isEven ? 'pants' : 'shorts',
+          pattern: patterns.keys.elementAt(i),
+        ),
+    ],
+    'barbas': [
+      for (final (i, b) in [...beards.keys, ...beards.keys.skip(1)].indexed)
+        plain(i + 2).copyWith(
+          features: 'strong',
+          beard: b,
+          face: faces.keys.elementAt(i % 6),
+          hair: boyHairs[i % 3],
+          bottom: 'pants',
+          pattern: 'checks',
+          hat: i == 7 ? 'hat_cap' : 'none',
+          glasses: i == 6 ? 'glasses_round' : 'none',
+        ),
+    ],
   };
   rows['tienda'] = [
     for (final (i, p) in packs.indexed) plain(i).copyWith(hair: const ['hair_waist', 'hair_ponytail', 'hair_bob', 'hair_twintails'][i % 4]).dressed(p.look),
@@ -87,6 +110,7 @@ void main() => runViewer(() async {
       row('nuevos-espalda', 'nuevos', y: 1.15, near: 0.5, before: () => turn('nuevos', math.pi - 0.4)),
       row('trajes', 'trajes', before: () => turn('tienda', 0)),
       row('vecinos', 'vecinos'),
+      for (final (i, s) in const [-0.72, 0.0, 0.72].indexed) row('vecinos-$i', 'vecinos', y: 1.5, near: 0.34, side: s),
       row('pelos', 'pelos'),
       row('pelos-espalda', 'pelos', before: () => turn('pelos', math.pi - 0.35)),
       row('faldas', 'faldas'),
@@ -108,6 +132,13 @@ void main() => runViewer(() async {
       row('sombreros-lado', 'sombreros', before: () => turn('sombreros', 2.2)),
       row('gafas', 'gafas'),
       row('gafas-espalda', 'gafas', before: () => turn('gafas', math.pi - 0.5)),
+      row('chicos', 'chicos', near: 0.8),
+      for (final (i, s) in const [-0.62, 0.0, 0.62].indexed) row('chicos-$i', 'chicos', y: 1.48, near: 0.28, side: s),
+      row('chicos-lado', 'chicos', y: 1.45, near: 0.5, before: () => turn('chicos', 1.1)),
+      row('chicos-espalda', 'chicos', y: 1.45, near: 0.5, before: () => turn('chicos', math.pi - 0.5)),
+      row('barbas', 'barbas', y: 1.45, near: 0.5),
+      for (final (i, s) in const [-0.62, 0.0, 0.62].indexed) row('barbas-$i', 'barbas', y: 1.48, near: 0.26, side: s),
+      row('barbas-lado', 'barbas', y: 1.45, near: 0.5, before: () => turn('barbas', 1.1)),
       row('caras', 'caras', y: 1.42, near: 1),
       row('caras-cerca', 'caras', y: 1.45, near: 0.34),
       row('caras-lado', 'caras', y: 1.45, near: 0.5, before: () => turn('caras', 1.1)),

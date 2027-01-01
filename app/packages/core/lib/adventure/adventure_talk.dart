@@ -9,15 +9,16 @@ class _Page {
 }
 
 /// Cosas de los mundos con las que se puede hacer algo.
-enum Relic { armadura, campana, corro, nido, tizon }
+enum Relic { armadura, campana, corro, caldero }
 
 /// Con quién se habla en la aventura y qué se dice.
 extension AdventureTalk on Adventure {
   /// Reto (en su puerta), gatito, persona u objeto al alcance, o null.
   Object? nearest(Pos p) {
-    // En plena batalla solo importa la bola que viene.
-    if (battle case final b?) return b.near;
+    // En plena batalla solo importa la bola que viene o el jefe agotado; y montando, bajarse.
+    if (battle case final b?) return b.target;
     if (game != null) return null;
+    if (riding != null) return riding;
     Object? best;
     var d = 2.5;
     for (var i = 0; i < cats.length; i++) {
@@ -40,12 +41,11 @@ extension AdventureTalk on Adventure {
     if (l == null) {
       if (best != null) return best;
       if ((siege.step == SiegeStep.campana || free) && siege.bell.flatDistance(p.x, p.z) < 2.6) return Relic.campana;
-      if (free && Adventure.den.flatDistance(p.x, p.z) < 4.4) return Relic.tizon;
-      return siege.wallAt(p);
+      return _beastAt(p) ?? siege.wallAt(p);
     }
     if (l.def.id == WorldId.volcan && !armor && l.mark!.flatDistance(p.x, p.z) < 2.6 && (l.mark!.y - p.y).abs() < 1.5) return Relic.armadura;
-    if (l.def.id == WorldId.luna && l.saved && (free || saga == SagaStep.luna) && ring.flatDistance(p.x, p.z) < 3.4) return Relic.corro;
-    if (l.def.id == WorldId.nido && l.saved && nest.flatDistance(p.x, p.z) < 5.6 && (nest.y - p.y).abs() < 2) return Relic.nido;
+    if (l.def.id == WorldId.luna && l.saved && saga == SagaStep.luna && ring.flatDistance(p.x, p.z) < 3.4) return Relic.corro;
+    if (l.def.id == WorldId.selva && l.mark!.flatDistance(p.x, p.z) < 3) return Relic.caldero;
     for (var i = 0; i < l.gates.length; i++) {
       final q = l.gates[i].flatDistance(p.x, p.z);
       if (_atGate && identical(l.runs[i], _chosen)) {
@@ -56,7 +56,7 @@ extension AdventureTalk on Adventure {
       d = q;
       best = l.runs[i];
     }
-    return best;
+    return best ?? _beastAt(p);
   }
 
   String? prompt(Object? target) => switch (target) {
@@ -67,9 +67,13 @@ extension AdventureTalk on Adventure {
     Stall() => 'Tienda de Don Caracol',
     Relic.armadura => 'Mirar la armadura',
     Relic.campana => 'Tocar la campana',
-    Relic.corro => free ? 'Jugar con Alba' : 'Cantar la nana',
-    Relic.nido => free ? 'Hablar con Sisi' : 'Acercarte a Tizón',
-    Relic.tizon => 'Hablar con Tizón',
+    Relic.corro => 'Cantar la nana',
+    Relic.caldero => 'Mirar el caldero',
+    final Beast b =>
+      identical(b, riding)
+          ? 'Bajar de ${b.foe.id == BossId.malva ? 'la escoba' : b.foe.name}'
+          : (b.friend ? 'Hablar con ${b.foe.name}' : (landOf(b.foe.id)?.saved ?? false ? 'Retar a ${b.foe.name}' : '¿Qué es eso?')),
+    Battle() => '¡Golpea!',
     Rampart(:final bricks) => 'Levantar la muralla (${bricks + 1} de ${Rampart.layers})',
     Ember() => '¡Devuélvela!',
     Ride() => 'Bajar',
@@ -97,7 +101,7 @@ extension AdventureTalk on Adventure {
       case KittenState():
         _meet(target);
       case Person():
-        identical(target, malva) ? _visit() : (identical(target, stella) ? _meetStella() : _chat());
+        identical(target, malva) ? _beastPage(beast(BossId.malva)) : (identical(target, stella) ? _meetStella() : _chat());
       case Rampart():
         _build(target);
       case Npc():
@@ -106,10 +110,10 @@ extension AdventureTalk on Adventure {
         _bellPage();
       case Relic.corro:
         _corro();
-      case Relic.nido:
-        _nest();
-      case Relic.tizon:
-        _tizon();
+      case Relic.caldero:
+        _cauldron();
+      case Beast():
+        _beastPage(target);
       case Relic.armadura:
         _pages.add(
           _Page(
@@ -187,7 +191,7 @@ extension AdventureTalk on Adventure {
     }
   }
 
-  /// ¡Clonc! Protege muchísimo, pero está maldita: ningún gatito se acerca hasta que Malva la arregle.
+  /// ¡Clonc! Protege muchísimo, pero está maldita: ningún gatito se acerca hasta romper la maldición.
   void _wear() {
     armor = true;
     for (final c in cats) {
@@ -207,75 +211,98 @@ extension AdventureTalk on Adventure {
           'Todos salieron corriendo con la cola como un plumero. ¡La armadura está maldita! Mientras la lleves, ninguno querrá acercarse.',
         ),
       )
-      ..add(_Page('La maldición', 'Alguien tiene que saber cómo romperla. En Volcán Brasa cuentan que en la selva vive una bruja...'));
-  }
-
-  // ---------------------------------------------------------------- Malva
-
-  void _visit() {
-    _Page says(String text, [List<(String, void Function())> options = const []]) => _Page(malva.name, text, subtitle: malva.role, options: options);
-    final selva = atlas.land(WorldId.selva), left = 3 - selva.wins;
-    malva.emote = Emote.wave;
-    if (blessed) {
-      final k = _chats++ % 3;
-      _pages.add(
-        says(
-          const [
-            '¿Ya no te sigue la sombra? ¡Claro que no! Soy buenísima. Un poco despistada, pero buenísima.',
-            'Los dragones siempre vuelven a donde los vieron una vez. Avisa a tu pueblo: hará falta una muralla bien alta.',
-            'Esa espada no hace daño a nadie. Devuelve lo que te tiran, que es mucho más divertido.',
-          ][k],
+      ..add(
+        _Page(
+          'La maldición',
+          'Alguien tiene que saber cómo romperla. En la piedra, debajo de todo, hay una firma con telarañas: «Malva, bruja». Y un dibujo de una casa con forma de seta, en mitad de una selva...',
         ),
       );
-    } else if (!armor) {
+  }
+
+  // ---------------------------------------------------------------- la casa abandonada
+
+  /// El caldero y el recetario que alguien dejó en la casa de la selva.
+  void _cauldron() {
+    const house = 'La casa abandonada', book = 'El recetario';
+    final selva = atlas.land(WorldId.selva), left = 3 - selva.wins;
+    if (blessed) {
+      final k = _chats++ % 3;
+      return _pages.add(
+        _Page(
+          book,
+          const [
+            '«Los dragones siempre vuelven adonde los vieron una vez», dice una página. Al lado, un dibujo de una muralla de siete colores.',
+            '«Una espada de verdad no hace daño: devuelve lo que te tiran». Alguien subrayó la frase tres veces.',
+            'En la última página hay una foto vieja: una niña con sombrero de bruja, sola, en una fiesta de cumpleaños. No hay nadie más en la foto.',
+          ][k],
+          subtitle: house,
+        ),
+      );
+    }
+    if (!armor) {
       _pages
-        ..add(says('¡Achís! Huelo a estrellas, a mar... y a aventura. Soy Malva, la bruja de esta selva. De las buenas. Casi siempre.'))
-        ..add(says('Un dragón dejó tu pueblo gris, ¿verdad? Necesitarás espada, escudo y armadura. Cuando los tengas, vuelve: yo sé despertarlos.'));
-    } else if (!_met) {
+        ..add(_Page(house, 'Hace años que aquí no vive nadie. El caldero todavía burbujea solo, como si no se hubiera enterado.'))
+        ..add(
+          _Page(
+            book,
+            'En la tapa pone: «Recetario de Malva. No tocar. Lo digo en serio». Debajo hay telarañas y una receta para romper maldiciones.',
+            subtitle: house,
+          ),
+        );
+      return;
+    }
+    if (!_met) {
       _met = true;
       _view = null;
       events.emit(const Moment(Cue.magic));
       _pages
-        ..add(says('¡Ay, ay, ay! ¡Esa armadura! La hice yo, de joven, para un caballero presumido que no quería a nadie a su lado.'))
-        ..add(says('Le puse una maldición de nada: que anduviera solo hasta aprender. Y luego... la olvidé en una cueva. ¡Qué cabeza!'))
-        ..add(
-          left <= 0
-              ? says('Para romperla hacen falta tres ingredientes... ¡y ya los tienes todos! Háblame otra vez y encendemos el caldero.')
-              : says(
-                  'Puedo romperla, y de paso despertar tu espada y tu escudo. Tráeme rocío de habichuela, risa de hoja y sombra de seta. Los guardan los tres retos.',
-                ),
+        ..add(_Page(house, 'Hace años que aquí no vive nadie. Al acercarte con la armadura, el libro se abre él solito. ¡Flap, flap, flap!'))
+        ..add(_Page(book, '«Armadura que anda sola. La hice para un caballero presumido que no quería a nadie a su lado. Ja, ja. Malva.»', subtitle: house));
+      if (left > 0) {
+        _pages.add(
+          _Page(
+            book,
+            '«Para romper la maldición: rocío de liana, risa de hoja y sombra de seta. Los guardan los tres retos. (Nadie será tan tonto de buscarlos.)»',
+            subtitle: house,
+          ),
         );
-    } else if (left > 0) {
-      _pages.add(
-        says(
+        return;
+      }
+    }
+    if (left > 0) {
+      return _pages.add(
+        _Page(
+          book,
           'Te ${left == 1 ? 'falta' : 'faltan'} ${[for (final (i, r) in selva.runs.indexed)
-            if (!r.won) selva.def.loot!.pieces[i]].join(' y ')}. ¡Sin prisa! Bueno, con un poquito de prisa: se me enfría el caldero.',
+            if (!r.won) selva.def.loot!.pieces[i]].join(' y ')}. El caldero hace glup, impaciente.',
+          subtitle: house,
         ),
       );
-    } else {
-      _pages.add(
-        says('¡Los tres ingredientes! Da un paso atrás. Otro. Otro más... Ahí. ¿Lista tu cara de valiente?', [
-          ('¡Que empiece la magia!', () => scene = StoryScene.encanto),
-          ('Un momento', () {}),
-        ]),
-      );
     }
+    _pages.add(
+      _Page(
+        book,
+        '«Échalo todo a la vez, da un paso atrás y piensa en alguien a quien quieras mucho.» ¿Lo echas?',
+        subtitle: house,
+        options: [('¡Al caldero!', () => scene = StoryScene.encanto), ('Un momento', () {})],
+      ),
+    );
   }
 
-  /// Lo que explica Malva al acabar el encantamiento.
+  /// Lo que se lee al acabar el encantamiento.
   void _afterCharm() => _news
     ..add(
       _Page(
-        malva.name,
-        'La Espada Arcoíris devuelve la ceniza a quien la sopla. El Escudo de Brasas aguanta cualquier golpe. Y la armadura ya solo hace cosquillas.',
-        subtitle: malva.role,
+        'El recetario',
+        'La Espada Arcoíris devuelve lo que te tiran. El Escudo de Brasas para un golpe y luego descansa. Y la armadura ya solo hace cosquillas.',
+        subtitle: 'La casa abandonada',
       ),
     )
     ..add(
       _Page(
-        malva.name,
-        'Tus gatitos ya no te tienen miedo. Date prisa: los dragones siempre vuelven, y tu pueblo necesitará una muralla.',
-        subtitle: malva.role,
+        'La última página',
+        '«Nota: los dragones siempre vuelven adonde los vieron una vez.» ¡Tizón! ¡El pueblo! ¡Hay que avisar a todos y levantar una muralla!',
+        subtitle: 'La casa abandonada',
       ),
     );
 }

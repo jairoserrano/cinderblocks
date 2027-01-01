@@ -45,7 +45,8 @@ class Figure:
                 N.append(n)
                 F += [tuple(int(i) + off for i in q) for q in f]
                 k = sum(len(q) for q in f)
-                C += [(*c, 1)] * k
+                # Un color para toda la pieza, o uno por vértice
+                C += [(*c, 1)] * k if np.ndim(c) == 1 else [(*c[i], 1) for q in f for i in q]
                 UV += uv or [WHITE] * k
                 off += len(v)
             me = bpy.data.meshes.new(name)
